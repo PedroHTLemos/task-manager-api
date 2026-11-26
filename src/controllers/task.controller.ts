@@ -1,6 +1,29 @@
 import { Response } from 'express'
+import { TaskStatus } from '@prisma/client'
 import prisma from '../prisma/client'
 import { AuthRequest } from '../middlewares/auth.middleware'
+
+const STATUS_VALUES = Object.values(TaskStatus)
+
+function isValidStatus(value: unknown): value is TaskStatus {
+  return typeof value === 'string' && (STATUS_VALUES as string[]).includes(value)
+}
+
+const INVALID_STATUS_MESSAGE = `Status inválido. Use ${STATUS_VALUES.join(', ')}.`
+
+// Valida o responsável: null/undefined (sem responsável) é aceito;
+// qualquer outro valor precisa ser membro do workspace. String vazia não é membro, então vira erro.
+async function findAssigneeError(workspaceId: string, assigneeId: unknown): Promise<string | null> {
+  if (assigneeId === undefined || assigneeId === null) return null
+
+  const isMember = await prisma.member.findUnique({
+    where: {
+      userId_workspaceId: { userId: assigneeId as string, workspaceId },
+    },
+  })
+
+  return isMember ? null : 'Responsável não é membro deste workspace.'
+}
 
 export async function createTask(req: AuthRequest, res: Response) {
   try {
@@ -11,15 +34,9 @@ export async function createTask(req: AuthRequest, res: Response) {
       return res.status(400).json({ error: 'Título é obrigatório.' })
     }
 
-    if (assigneeId) {
-      const isMember = await prisma.member.findUnique({
-        where: {
-          userId_workspaceId: { userId: assigneeId, workspaceId },
-        },
-      })
-      if (!isMember) {
-        return res.status(400).json({ error: 'Responsável não é membro deste workspace.' })
-      }
+    const assigneeError = await findAssigneeError(workspaceId, assigneeId)
+    if (assigneeError) {
+      return res.status(400).json({ error: assigneeError })
     }
 
     const task = await prisma.task.create({
@@ -46,6 +63,10 @@ export async function listTasks(req: AuthRequest, res: Response) {
   try {
     const { workspaceId } = req.params
     const { status, assigneeId } = req.query
+
+    if (status && !isValidStatus(status)) {
+      return res.status(400).json({ error: INVALID_STATUS_MESSAGE })
+    }
 
     const tasks = await prisma.task.findMany({
       where: {
@@ -113,6 +134,15 @@ export async function updateTask(req: AuthRequest, res: Response) {
 
     if (member.role === 'MEMBER' && task.assigneeId !== req.userId) {
       return res.status(403).json({ error: 'Você só pode editar tarefas atribuídas a você.' })
+    }
+
+    if (status && !isValidStatus(status)) {
+      return res.status(400).json({ error: INVALID_STATUS_MESSAGE })
+    }
+
+    const assigneeError = await findAssigneeError(workspaceId, assigneeId)
+    if (assigneeError) {
+      return res.status(400).json({ error: assigneeError })
     }
 
     const updated = await prisma.task.update({

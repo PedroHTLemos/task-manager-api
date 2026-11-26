@@ -122,7 +122,14 @@ export async function removeMember(req: AuthRequest, res: Response) {
       return res.status(403).json({ error: 'Não é possível remover o dono do workspace.' })
     }
 
-    await prisma.member.delete({ where: { id: memberId } })
+    // Remoção e desatribuição das tarefas do membro no workspace são atômicas.
+    await prisma.$transaction([
+      prisma.task.updateMany({
+        where: { workspaceId, assigneeId: member.userId },
+        data: { assigneeId: null },
+      }),
+      prisma.member.delete({ where: { id: memberId } }),
+    ])
 
     return res.status(204).send()
   } catch (error) {

@@ -150,7 +150,7 @@ Todas as rotas, exceto `/auth/register`, `/auth/login`, `/auth/refresh` e `/auth
 **Papéis**
 - Todas as rotas de `/workspaces/:workspaceId` exigem ser membro daquele workspace. Quem não é membro recebe `403`, mesmo estando autenticado.
 - **ADMIN**: gerencia o workspace, os membros e remove tarefas.
-- **MEMBER**: edita apenas as tarefas atribuídas a si.
+- **MEMBER**: edita apenas as tarefas atribuídas a si. Pode reatribuir a própria tarefa a outro membro (intencional).
 - O dono do workspace não pode ter o role alterado nem ser removido.
 - Convites não são enviados por email: o ADMIN adiciona diretamente um usuário já cadastrado.
 
@@ -158,7 +158,36 @@ Todas as rotas, exceto `/auth/register`, `/auth/login`, `/auth/refresh` e `/auth
 
 ## Testes
 
-O projeto ainda não possui testes automatizados.
+A API tem uma suíte de **62 testes de integração** (Jest + ts-jest + Supertest) que sobem o app exportado de [src/app.ts](src/app.ts) sem abrir servidor e rodam contra um PostgreSQL real.
+
+| Arquivo | Testes | Cobre |
+|---------|--------|-------|
+| [tests/auth.test.ts](tests/auth.test.ts) | 16 | Registro (400, 409, sem `passwordHash`), login (401 com senha errada e e-mail inexistente), `/auth/me` sem/com token inválido, rotação do refresh token, logout invalidando o refresh token |
+| [tests/workspaces.test.ts](tests/workspaces.test.ts) | 12 | Criador vira ADMIN, listagem só com workspaces do usuário, 403 para não membro, PUT/DELETE por MEMBER (403) e por ADMIN, DELETE em cascata de tarefas e membros |
+| [tests/members.test.ts](tests/members.test.ts) | 15 | Só ADMIN convida, altera role ou remove; 404 para e-mail inexistente; 409 para membro repetido; dono protegido (403); `memberId` de outro workspace (404); remover membro desatribui as tarefas dele só no workspace |
+| [tests/tasks.test.ts](tests/tasks.test.ts) | 19 | Criação (400 sem título, com responsável que não é membro ou com `assigneeId` vazio), filtros `status` e `assigneeId`, 404 para tarefa de outro workspace, MEMBER só edita as próprias tarefas e pode reatribuí-las, só ADMIN exclui, 403 para não membro em todas as rotas, e 3 testes de regressão |
+
+**Como rodar localmente**
+
+Pré-requisito: Docker. O banco de teste sobe em `localhost:5433` (para não colidir com o Postgres de desenvolvimento) e usa os valores de [.env.test](.env.test), que é versionado por conter apenas valores de teste.
+
+```bash
+npm run test:db:up   # sobe o Postgres 16 de teste (docker-compose.test.yml)
+npm test             # aplica as migrations, roda os testes em série e fecha as conexões
+npm run test:db:down # derruba o banco de teste e descarta os dados
+```
+
+Antes de cada teste, as tabelas são limpas com `TRUNCATE ... CASCADE`. A suíte se recusa a rodar se o nome do banco não terminar em `_test`, para nunca apagar dados de desenvolvimento. Os testes rodam com `--runInBand` porque compartilham o mesmo banco.
+
+No CI ([.github/workflows/tests.yml](.github/workflows/tests.yml)), a mesma suíte roda em push e pull request com Node 20 e 22 e um serviço `postgres:16`.
+
+**Bugs encontrados pelos testes e corrigidos**
+
+- `PATCH /tasks/:taskId` aceitava `assigneeId` de quem não é membro do workspace; agora retorna `400`, como na criação.
+- `POST /tasks` com `assigneeId: ""` causava `500`; agora retorna `400`, com a mesma validação do `PATCH` (função compartilhada).
+- Remover um membro deixava as tarefas dele apontando para um usuário fora do workspace; agora a remoção e a desatribuição (`assigneeId = null`) rodam na mesma transação.
+- Status inválido no `PATCH` de tarefa ou no filtro `?status=` causava `500`; agora retorna `400` com a lista de valores aceitos.
+- `prisma/client.ts` (raiz) era uma cópia não usada de `src/prisma/client.ts`, e foi removido.
 
 ---
 
