@@ -9,8 +9,8 @@ const app = express()
 
 app.use(cors({
   origin: [
-    'http:
-    'http:
+    'http://localhost:5173',
+    'http://localhost:5174',
     /\.vercel\.app$/,
   ],
   credentials: true,

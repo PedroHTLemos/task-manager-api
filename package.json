@@ -2,7 +2,7 @@
   "name": "task-manager-api",
   "version": "1.0.0",
   "scripts": {
-    "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
+    "dev": "tsx watch src/server.ts",
     "build": "npx prisma generate && echo ok",
     "start": "ts-node --transpile-only src/server.ts"
   },
@@ -20,6 +20,7 @@
     "typescript": "^6.0.3"
   },
   "devDependencies": {
+    "@types/express": "^5.0.6",
     "tsx": "^4.21.0"
   }
 }

@@ -1,6 +1,6 @@
 import { Router, Request, Response, NextFunction } from 'express'
 import { authenticate, AuthRequest } from '../middlewares/auth.middleware'
-import { requireRole } from '../middlewares/role.middleware'
+import { requireRole, requireMember } from '../middlewares/role.middleware'
 import {
   inviteMember,
   listMembers,
@@ -14,8 +14,9 @@ const auth = (req: Request, res: Response, next: NextFunction) =>
   authenticate(req, res, next)
 
 router.use(auth)
+router.use(requireMember)
 
-router.get('/', (req, res) => listMembers(req as AuthRequest, res))
+router.get('/',(req, res) => listMembers(req as AuthRequest, res))
 
 router.post(
   '/',

@@ -1,21 +1,15 @@
 <div align="center">
   <h1>Orkest</h1>
-  <p>Plataforma SaaS de gerenciamento de tarefas por equipe</p>
-
-  <p>
-    <a href="https://task-manager-web-pearl.vercel.app" target="_blank">
-      <img src="https://img.shields.io/badge/demo-ao%20vivo-7c6fe0?style=for-the-badge" alt="Demo ao vivo" />
-    </a>
-  </p>
+  <p>Plataforma de gerenciamento de tarefas por equipe</p>
 </div>
 
 ---
 
 ## Sobre o projeto
 
-Orkest é uma aplicação fullstack SaaS de gerenciamento de tarefas inspirada no Trello e Asana. O projeto foi desenvolvido para demonstrar habilidades em desenvolvimento fullstack moderno, com foco em autenticação segura, controle de permissões e uma interface dark mode elegante.
+Orkest é uma aplicação fullstack de gerenciamento de tarefas por equipe, inspirada em ferramentas como Trello e Asana. Inclui autenticação com JWT, workspaces com papéis de Admin e Membro, e um quadro Kanban para acompanhar tarefas.
 
-**Credenciais de demonstração:**
+**Credenciais de demonstração** (criadas pelo seed em ambiente local, veja [prisma/seed.ts](prisma/seed.ts)):
 - Email: `demo@taskmanager.com`
 - Senha: `demo1234`
 
@@ -23,15 +17,14 @@ Orkest é uma aplicação fullstack SaaS de gerenciamento de tarefas inspirada n
 
 ## Funcionalidades
 
-- Autenticação completa com JWT (access token + refresh token com rotação)
+- Autenticação com JWT (access token de 15 min + refresh token de 7 dias, com rotação a cada renovação)
 - Registro e login com hash de senha via bcrypt
-- Criação de workspaces com sistema de convite de membros
-- Controle de permissões por role (Admin / Membro)
+- Criação de workspaces e adição de membros por email (o usuário precisa já estar cadastrado)
+- Controle de permissões por role (ADMIN / MEMBER)
 - Board Kanban com drag and drop entre colunas
-- CRUD completo de tarefas com atribuição de responsáveis
-- Filtro de tarefas por status e responsável
-- Interface dark mode com identidade visual própria
-- Estado vazio e skeleton loading para melhor UX
+- CRUD de tarefas com atribuição de responsáveis
+- API de tarefas com filtros por status e responsável (`?status=` e `?assigneeId=`)
+- Estado vazio e skeleton loading na interface
 
 ---
 
@@ -51,11 +44,6 @@ Orkest é uma aplicação fullstack SaaS de gerenciamento de tarefas inspirada n
 - PostgreSQL
 - JWT (jsonwebtoken) + bcryptjs
 - ts-node
-
-**Infraestrutura**
-- Frontend: Vercel
-- Backend + Banco: Railway
-- Monorepo com frontend e backend no mesmo repositório
 
 ---
 
@@ -83,62 +71,94 @@ Orkest é uma aplicação fullstack SaaS de gerenciamento de tarefas inspirada n
 
 ---
 
-## Rodando localmente
+## Como executar
 
-**Pré-requisitos:** Node.js 18+, PostgreSQL
+**Pré-requisitos**
+- Node.js 20.19+, 22.12+ ou 24+
+- PostgreSQL em execução
 
-**Backend**
+**Backend** (na raiz do repositório)
 
 ```bash
 git clone https://github.com/PedroHTLemos/task-manager-api.git
 cd task-manager-api
-npm install
 cp .env.example .env
-```
-
-Preencha o `.env`:
-
-```env
-DATABASE_URL="postgresql://usuario:senha@localhost:5432/orkest"
-JWT_SECRET="sua_chave_secreta"
-JWT_REFRESH_SECRET="outra_chave_secreta"
-PORT=3333
-```
-
-```bash
-npx prisma migrate deploy
-npx tsx prisma/seed.ts
+npm install
+npx prisma migrate dev
+npx prisma db seed
 npm run dev
 ```
+
+No `.env`, preencha `DATABASE_URL` com a sua conexão PostgreSQL e troque `JWT_SECRET` e `JWT_REFRESH_SECRET` por valores próprios. A API sobe na porta `3333`.
 
 **Frontend**
 
 ```bash
 cd task-manager-web
+cp .env.example .env
 npm install
 npm run dev
 ```
 
-Acesse `http://localhost:5173`
+Acesse `http://localhost:5173`. O `.env` do frontend define `VITE_API_URL`, que aponta para a API (`http://localhost:3333` por padrão).
 
 ---
 
-## Endpoints principais
+## Endpoints
+
+Todas as rotas, exceto `/auth/register`, `/auth/login`, `/auth/refresh` e `/auth/logout`, exigem o header `Authorization: Bearer <accessToken>`.
+
+**Autenticação**
 
 | Método | Rota | Descrição |
 |--------|------|-----------|
-| POST | `/auth/register` | Cadastro de usuário |
-| POST | `/auth/login` | Login |
-| POST | `/auth/refresh` | Renovar access token |
-| POST | `/auth/logout` | Logout |
-| GET | `/auth/me` | Usuário autenticado |
-| GET | `/workspaces` | Listar workspaces do usuário |
-| POST | `/workspaces` | Criar workspace |
-| POST | `/workspaces/:id/members` | Convidar membro |
-| GET | `/workspaces/:id/tasks` | Listar tarefas |
-| POST | `/workspaces/:id/tasks` | Criar tarefa |
-| PATCH | `/workspaces/:id/tasks/:id` | Atualizar tarefa |
-| DELETE | `/workspaces/:id/tasks/:id` | Deletar tarefa |
+| POST | `/auth/register` | Cadastro de usuário; retorna usuário e tokens |
+| POST | `/auth/login` | Login; retorna usuário e tokens |
+| POST | `/auth/refresh` | Gera novo access token e novo refresh token; o refresh token usado é invalidado |
+| POST | `/auth/logout` | Remove o refresh token informado |
+| GET | `/auth/me` | Dados do usuário autenticado |
+
+**Workspaces**
+
+| Método | Rota | Descrição | Permissão |
+|--------|------|-----------|-----------|
+| GET | `/workspaces` | Lista os workspaces em que o usuário é membro | Autenticado |
+| POST | `/workspaces` | Cria workspace; o criador vira ADMIN | Autenticado |
+| GET | `/workspaces/:workspaceId` | Detalhes, membros e contagem de tarefas | Membro do workspace |
+| PUT | `/workspaces/:workspaceId` | Renomeia o workspace | ADMIN |
+| DELETE | `/workspaces/:workspaceId` | Remove o workspace | ADMIN |
+
+**Membros**
+
+| Método | Rota | Descrição | Permissão |
+|--------|------|-----------|-----------|
+| GET | `/workspaces/:workspaceId/members` | Lista os membros | Membro do workspace |
+| POST | `/workspaces/:workspaceId/members` | Adiciona um usuário já cadastrado pelo email, com role `MEMBER` ou `ADMIN` | ADMIN |
+| PATCH | `/workspaces/:workspaceId/members/:memberId/role` | Altera o role de um membro | ADMIN |
+| DELETE | `/workspaces/:workspaceId/members/:memberId` | Remove um membro | ADMIN |
+
+**Tarefas**
+
+| Método | Rota | Descrição | Permissão |
+|--------|------|-----------|-----------|
+| GET | `/workspaces/:workspaceId/tasks` | Lista tarefas; aceita `status` e `assigneeId` como filtros | Membro do workspace |
+| GET | `/workspaces/:workspaceId/tasks/:taskId` | Detalhe de uma tarefa | Membro do workspace |
+| POST | `/workspaces/:workspaceId/tasks` | Cria tarefa | Membro do workspace |
+| PATCH | `/workspaces/:workspaceId/tasks/:taskId` | Atualiza tarefa | Membro; ADMIN, ou MEMBER somente se for o responsável |
+| DELETE | `/workspaces/:workspaceId/tasks/:taskId` | Remove tarefa | ADMIN |
+
+**Papéis**
+- Todas as rotas de `/workspaces/:workspaceId` exigem ser membro daquele workspace. Quem não é membro recebe `403`, mesmo estando autenticado.
+- **ADMIN**: gerencia o workspace, os membros e remove tarefas.
+- **MEMBER**: edita apenas as tarefas atribuídas a si.
+- O dono do workspace não pode ter o role alterado nem ser removido.
+- Convites não são enviados por email: o ADMIN adiciona diretamente um usuário já cadastrado.
+
+---
+
+## Testes
+
+O projeto ainda não possui testes automatizados.
 
 ---
 

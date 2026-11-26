@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express'
 import { verifyAccessToken } from '../services/token.service'
 
-export interface AuthRequest extends Request {
+export interface AuthRequest extends Request<any, any, any, any> {
   userId: string
 }
 

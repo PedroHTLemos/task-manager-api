@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { authenticate, AuthRequest } from '../middlewares/auth.middleware'
-import { requireRole } from '../middlewares/role.middleware'
+import { requireRole, requireMember } from '../middlewares/role.middleware'
 import {
   createWorkspace,
   listWorkspaces,
@@ -19,7 +19,7 @@ router.use(auth)
 
 router.post('/', (req, res) => createWorkspace(req as AuthRequest, res))
 router.get('/', (req, res) => listWorkspaces(req as AuthRequest, res))
-router.get('/:workspaceId', (req, res) => getWorkspace(req as AuthRequest, res))
+router.get('/:workspaceId', requireMember, (req, res) => getWorkspace(req as AuthRequest, res))
 
 router.put(
   '/:workspaceId',

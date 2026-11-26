@@ -107,7 +107,11 @@ export async function updateTask(req: AuthRequest, res: Response) {
       },
     })
 
-    if (member?.role === 'MEMBER' && task.assigneeId !== req.userId) {
+    if (!member) {
+      return res.status(403).json({ error: 'Você não é membro deste workspace.' })
+    }
+
+    if (member.role === 'MEMBER' && task.assigneeId !== req.userId) {
       return res.status(403).json({ error: 'Você só pode editar tarefas atribuídas a você.' })
     }
 

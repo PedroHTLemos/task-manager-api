@@ -34,3 +34,6 @@ export function requireRole(...roles: ('ADMIN' | 'MEMBER')[]) {
     }
   }
 }
+
+// Exige apenas ser membro do workspace (qualquer role).
+export const requireMember = requireRole('ADMIN', 'MEMBER')

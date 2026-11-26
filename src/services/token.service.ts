@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken'
+import { randomUUID } from 'node:crypto'
 import prisma from '../prisma/client'
 
 const ACCESS_TOKEN_EXPIRY = '15m'
@@ -13,6 +14,7 @@ export function generateAccessToken(userId: string) {
 export async function generateRefreshToken(userId: string) {
   const token = jwt.sign({ sub: userId }, process.env.JWT_REFRESH_SECRET, {
     expiresIn: '7d',
+    jwtid: randomUUID(),
   })
 
   await prisma.refreshToken.create({
