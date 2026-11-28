@@ -12,7 +12,7 @@ Projeto de portfólio, executado localmente. Não há deploy público.
 
 ## Destaques
 
-- **62 testes de integração contra PostgreSQL 16 real**, sem mocks do Prisma, rodando no CI com Node 20 e 22 ([Testes](#testes)).
+- **65 testes de integração contra PostgreSQL 16 real**, sem mocks do Prisma, rodando no CI com Node 20 e 22 ([Testes](#testes)).
 - **4 bugs reais encontrados pelos testes e corrigidos** ([Bugs encontrados pelos testes](#bugs-encontrados-pelos-testes)).
 - **Rotação de refresh token.** Cada refresh invalida o token usado ([decisão 1](#1-rotação-de-refresh-token)).
 - **Permissão por workspace.** Usuário autenticado que não é membro recebe 403 ([decisão 2](#2-pertencimento-ao-workspace-no-middleware)).
@@ -27,6 +27,7 @@ Projeto de portfólio, executado localmente. Não há deploy público.
 | Back-end: ORM | Prisma 7.7.0, com `@prisma/adapter-pg` 7.7.0 |
 | Back-end: banco de dados | PostgreSQL 16 |
 | Back-end: autenticação | jsonwebtoken 9.0.3 (JWT) e bcryptjs 3.0.3 |
+| Back-end: validação | zod 4.6.7 |
 | Back-end: execução | tsx 4.21.0 (`npm run dev`) e ts-node 10.9.2 (`npm start`) |
 | Back-end: testes | Jest 30.5.2, ts-jest 29.4.15 e Supertest 7.3.2 |
 | Front-end: linguagem | TypeScript 6.0.3 |
@@ -150,7 +151,7 @@ sequenceDiagram
 
     R->>A: GET /workspaces/:id/tasks com access token expirado
     A-->>R: 401 "Token inválido ou expirado."
-    Note over R: interceptor marca _retry e lê o refreshToken do localStorage
+    Note over R: interceptor marca _retry, se já há renovação em andamento espera por ela, senão lê o refreshToken do localStorage
     R->>A: POST /auth/refresh com o refreshToken
     A->>DB: busca o refresh token na tabela refresh_tokens
     alt token não encontrado ou expirado
@@ -180,6 +181,7 @@ task-manager-api/
 │   ├── middlewares/               Auth (authenticate) + controle de role (requireRole, requireMember)
 │   ├── routes/                    Definição das rotas
 │   ├── services/                  Geração e validação de tokens
+│   ├── validation/                Schemas zod do corpo de criação e edição de tarefa
 │   ├── prisma/                    Cliente Prisma
 │   └── types/                     Tipos das variáveis de ambiente
 ├── prisma/
@@ -194,7 +196,7 @@ task-manager-api/
 ├── .github/workflows/tests.yml    CI
 └── task-manager-web/              Frontend
     └── src/
-        ├── api/                   Configuração do axios (interceptor de refresh)
+        ├── api/                   Configuração do axios (fila de refresh) e helper de erro
         ├── components/            Componentes reutilizáveis
         ├── contexts/              AuthContext
         ├── hooks/                 useTasks, useWorkspaces
@@ -216,6 +218,8 @@ task-manager-api/
 - Board Kanban com drag and drop entre colunas. Soltar uma tarefa em outra coluna envia um `PATCH` com o novo status
 - CRUD de tarefas com atribuição de responsáveis (pela API; o formulário de nova tarefa não tem campo de responsável)
 - API de tarefas com filtros por status e responsável (`?status=` e `?assigneeId=`)
+- Botão de exclusão visível só para ADMIN. O role vem de `GET /workspaces/:workspaceId`
+- Erros das ações de tarefa (criar, mover, excluir) aparecem em uma faixa na tela
 
 **Front-end**
 - Telas de login, cadastro e painel (Dashboard)
@@ -279,7 +283,7 @@ Cada decisão segue o mesmo formato: problema, decisão, alternativa descartada 
 
 - **Problema:** um refresh token que pudesse ser usado mais de uma vez permitiria renovar a sessão com um token copiado.
 - **Decisão:** cada refresh token é gravado na tabela `refresh_tokens`, com `token` único e `expires_at`. Em `POST /auth/refresh`, o token é buscado no banco, checado quanto à expiração, verificado com `JWT_REFRESH_SECRET`, apagado e substituído por um par novo. Cada refresh token recebe um `jwtid` com UUID, então dois tokens emitidos em sequência nunca são iguais. `POST /auth/logout` apaga o token informado. Do lado do cliente, os dois tokens ficam no `localStorage`.
-- **Como foi verificado:** `gera novos tokens e invalida o refresh token antigo (rotação)`, `dois refresh seguidos geram refresh tokens diferentes` e `invalida o refresh token informado`, em [tests/auth.test.ts](tests/auth.test.ts). A limitação com requisições concorrentes está em [Limitações conhecidas](#limitações-conhecidas).
+- **Como foi verificado:** `gera novos tokens e invalida o refresh token antigo (rotação)`, `dois refresh seguidos geram refresh tokens diferentes` e `invalida o refresh token informado`, em [tests/auth.test.ts](tests/auth.test.ts). Requisições concorrentes com o mesmo refresh token são tratadas na [decisão 6](#6-fila-de-refresh-no-interceptor-do-axios).
 
 ### 2. Pertencimento ao workspace no middleware
 
@@ -302,7 +306,7 @@ Cada decisão segue o mesmo formato: problema, decisão, alternativa descartada 
   - [tests/setup/after-env.ts](tests/setup/after-env.ts) executa `TRUNCATE ... RESTART IDENTITY CASCADE` em `users`, `workspaces`, `members`, `tasks` e `refresh_tokens` antes de cada teste.
   - `npm test` roda com `--runInBand`, porque os arquivos compartilham o mesmo banco.
   - [docker-compose.test.yml](docker-compose.test.yml) usa `tmpfs`, então os dados somem ao derrubar o container.
-- **Como foi verificado:** a guarda foi testada em uma cópia descartável do projeto, com `DATABASE_URL` apontando para `orkest_demo`. O `npm test` parou na `globalSetup` com a mensagem `Recusado: DATABASE_URL aponta para "orkest_demo". A suíte só roda em bancos cujo nome termina com "_test".`. Com o banco correto, os 62 testes passam (ver [Testes](#testes)).
+- **Como foi verificado:** a guarda foi testada em uma cópia descartável do projeto, com `DATABASE_URL` apontando para `orkest_demo`. O `npm test` parou na `globalSetup` com a mensagem `Recusado: DATABASE_URL aponta para "orkest_demo". A suíte só roda em bancos cujo nome termina com "_test".`. Com o banco correto, os 65 testes passam (ver [Testes](#testes)).
 
 ### 5. Validação de assigneeId compartilhada entre criação e edição
 
@@ -310,15 +314,30 @@ Cada decisão segue o mesmo formato: problema, decisão, alternativa descartada 
 - **Decisão:** `findAssigneeError(workspaceId, assigneeId)`, em [src/controllers/task.controller.ts](src/controllers/task.controller.ts), é chamada pela criação e pela edição. `null` ou `undefined` significa sem responsável e é aceito. Qualquer outro valor precisa ter um registro em `members` no workspace. Se não tiver, a função devolve `"Responsável não é membro deste workspace."`, com 400. String vazia não é membro, então também recebe 400.
 - **Como foi verificado:** `retorna 400 quando assigneeId é string vazia` e `retorna 400 quando o responsável não é membro do workspace` (criação), e `PATCH com assigneeId de quem não é membro retorna 400 e não altera a tarefa` (edição), em [tests/tasks.test.ts](tests/tasks.test.ts).
 
-## Limitações conhecidas
+### 6. Fila de refresh no interceptor do Axios
 
-- **Requisições concorrentes com token expirado derrubam a sessão.** O interceptor do Axios não tem fila de refresh. Se duas requisições recebem 401 ao mesmo tempo, as duas chamam `POST /auth/refresh` com o mesmo token. A primeira renova a sessão. A segunda recebe 401, e o interceptor limpa o `localStorage` e redireciona para `/login`. Verificado com duas chamadas simultâneas a `/auth/refresh` com o mesmo token: em 3 de 3 execuções, uma respondeu 200 e a outra 401.
+- **Problema:** o `AuthProvider` chama `/auth/me` e o dashboard chama `/workspaces` ao mesmo tempo. Com o access token expirado, as duas requisições recebem 401 e, sem coordenação, as duas enviam `POST /auth/refresh` com o mesmo refresh token. A primeira renova a sessão e a segunda recebe 401. O interceptor limpava o `localStorage` e mandava o usuário para `/login`.
+- **Decisão:** `renewSession()`, em [task-manager-web/src/api/axios.ts](task-manager-web/src/api/axios.ts), guarda a Promise da renovação em andamento. Respostas 401 que chegam nesse intervalo esperam a mesma Promise. Quando ela resolve, os tokens novos já estão no `localStorage` e a requisição é repetida com o access token novo. Se a requisição saiu com um token que já foi substituído, ela é repetida com o token atual, sem novo refresh.
+- **Como foi verificado:** o front não tem suíte de testes, e montar uma só para isso não compensava. O cenário foi reproduzido em um navegador (Playwright, fora do repositório): uma sessão com access token expirado e refresh token válido, aberta em `/dashboard`. Antes da correção, em 3 de 3 execuções apareceram duas respostas de refresh (200 e 401) e o redirecionamento para `/login`. Depois, em 3 de 3 execuções, houve uma única resposta de refresh (200), e o quadro carregou.
+
+### 7. Exclusão só para ADMIN e erros visíveis
+
+- **Problema:** o botão × de exclusão aparecia para todos os usuários, inclusive MEMBER. A API respondia 403, mas a interface não mostrava nada, porque as mutações de tarefa não tinham `onError`.
+- **Decisão:** o role vem de `GET /workspaces/:workspaceId`, que já devolve os membros com o role. `Dashboard.tsx` passa `onDelete` para o quadro só quando o usuário é ADMIN. Sem a prop, o cartão não renderiza o ×. Os hooks `useCreateTask`, `useUpdateTask` e `useDeleteTask` recebem um callback e o chamam no `onError` com a mensagem da API, extraída por `getErrorMessage` em [task-manager-web/src/api/errors.ts](task-manager-web/src/api/errors.ts). A mensagem aparece em uma faixa fixa no canto da tela, que pode ser fechada. Na edição, o `onError` também recarrega o quadro.
+- **Como foi verificado:** também por experimento em navegador, sem suíte de front. Com ADMIN, o quadro tem 8 botões ×. Com MEMBER (Ana Silva), tem 0. MEMBER arrastando uma tarefa de outro responsável viu a faixa com `Você só pode editar tarefas atribuídas a você.`, e o cartão continuou na coluna original.
+
+### 8. Validação do corpo de tarefas com zod
+
+- **Problema:** o `POST` e o `PATCH` de tarefa passavam o corpo direto para o Prisma. Um tipo errado, como `{"title": 123}`, chegava ao banco e respondia 500. Esse comportamento foi reproduzido antes da mudança.
+- **Decisão:** [src/validation/task.schema.ts](src/validation/task.schema.ts) define `createTaskBody` e `updateTaskBody` com zod 4. O controller usa `safeParse` e responde 400 com a mensagem do primeiro erro. Ausência de campo e tipo errado têm mensagens diferentes. Na edição, a validação roda depois da checagem de membro e de role, como antes. Uma mudança de comportamento: `status: ""` era ignorado e agora responde 400.
+- **Como foi verificado:** `retorna 400 quando title não é texto`, `PATCH com status de tipo errado retorna 400 e não altera a tarefa` e `PATCH com assigneeId de tipo errado retorna 400 e não altera a tarefa`, em [tests/tasks.test.ts](tests/tasks.test.ts). Os testes já existentes de título ausente e de status inválido continuam passando.
+
+## Limitações conhecidas
 - **Tokens no `localStorage`.** `accessToken` e `refreshToken` ficam no `localStorage` ([task-manager-web/src/api/axios.ts](task-manager-web/src/api/axios.ts) e [task-manager-web/src/contexts/AuthContext.tsx](task-manager-web/src/contexts/AuthContext.tsx)). Qualquer script que rode na página pode lê-los.
 - **Sem limite de tentativas de login.** Não há pacote de rate limit em `package.json` nem middleware de limite em [src/app.ts](src/app.ts).
 - **Logout não revoga o access token.** `POST /auth/logout` apaga só o refresh token. O access token continua válido até expirar, em até 15 min.
-- **Validação de entrada incompleta.** Não há biblioteca de validação de schema, e os tipos dos campos não são checados. Um título numérico chega ao Prisma e responde 500: `POST /workspaces/:workspaceId/tasks` com `{"title": 123}` retornou `{"error":"Erro interno do servidor."}` com HTTP 500.
+- **Validação por schema só nas tarefas.** Os corpos de `POST /auth/register`, `POST /workspaces` e `POST /workspaces/:workspaceId/members` não passam por schema. Tipo errado nesses campos responde 500: `{"name": 123}` em `POST /workspaces` e `{"email": 123}` em `POST /workspaces/:workspaceId/members` retornaram HTTP 500, e o mesmo ocorre com `{"name": 123}` em `POST /auth/register`.
 - **Listagem de tarefas sem paginação.** `GET /workspaces/:workspaceId/tasks` devolve todas as tarefas do workspace.
-- **A interface não reflete as permissões.** O botão × de exclusão aparece em todos os cartões, inclusive para MEMBER (ver [print 04](docs/prints/04-member-kanban.png)). A API responde 403, mas a interface não mostra a mensagem, porque as mutações do front não têm `onError`. Arrastar uma tarefa de outro responsável também falha em silêncio.
 - **Front sem seletor de responsável e sem tela de membros.** A atribuição de responsável e a adição de membros existem só na API.
 - **Convite sem email.** Só é possível adicionar um usuário já cadastrado. `POST /workspaces/:workspaceId/members` responde 404 para e-mail inexistente. Não há envio de email no código.
 - **Front-end sem testes.** `task-manager-web` não tem script de teste nem arquivo de teste.
@@ -342,7 +361,7 @@ Capturas feitas em 1440x900, com a API em `localhost:3333` e o front em `localho
 
 ![Nova tarefa](docs/prints/03-nova-tarefa.png)
 
-**MEMBER.** Ana Silva, com role MEMBER, no mesmo quadro. O × aparece ao passar o mouse sobre o cartão, mesmo sem permissão de exclusão. A API responde 403 (ver exemplos abaixo).
+**MEMBER.** Ana Silva, com role MEMBER, no mesmo quadro. Não há botão de exclusão, porque só ADMIN o vê. Uma requisição de exclusão feita por MEMBER recebe 403 da API (ver exemplos abaixo).
 
 ![Kanban como MEMBER](docs/prints/04-member-kanban.png)
 
@@ -481,8 +500,8 @@ Contagem por arquivo no relatório JSON do Jest (`npx jest --runInBand --json`).
 | [tests/auth.test.ts](tests/auth.test.ts) | 16 | Registro (400 com campos faltando, 409, sem `passwordHash`), login (401 com senha errada e e-mail inexistente), `/auth/me` sem e com token inválido, rotação do refresh token, logout invalidando o refresh token |
 | [tests/workspaces.test.ts](tests/workspaces.test.ts) | 12 | Criador vira ADMIN, listagem só com workspaces do usuário, 403 para não membro, PUT e DELETE por MEMBER (403) e por ADMIN, DELETE em cascata de tarefas e membros |
 | [tests/members.test.ts](tests/members.test.ts) | 15 | Só ADMIN convida, altera role ou remove; 404 para e-mail inexistente; 409 para membro repetido; dono protegido (403); `memberId` de outro workspace (404); remover membro desatribui as tarefas dele só no workspace |
-| [tests/tasks.test.ts](tests/tasks.test.ts) | 19 | Criação (400 sem título, com responsável que não é membro ou com `assigneeId` vazio), filtros `status` e `assigneeId`, 404 para tarefa de outro workspace, MEMBER só edita as próprias tarefas e pode reatribuí-las, só ADMIN exclui, 403 para não membro em todas as rotas, e 3 testes de regressão |
-| **Total** | **62** | |
+| [tests/tasks.test.ts](tests/tasks.test.ts) | 22 | Criação (400 sem título, com `title` que não é texto, com responsável que não é membro ou com `assigneeId` vazio), filtros `status` e `assigneeId`, 404 para tarefa de outro workspace, MEMBER só edita as próprias tarefas e pode reatribuí-las, só ADMIN exclui, 403 para não membro em todas as rotas, e 5 testes de regressão |
+| **Total** | **65** | |
 
 ### Resultado da última execução
 
@@ -490,7 +509,7 @@ Medido em 27/11/2026, com Node 24.13.1 e PostgreSQL 16.15, no banco `orkest_test
 
 | Comando | Resultado |
 |---------|-----------|
-| `npm test` | 62 testes em 4 arquivos, 62 passando, 0 falhas, 20,9 s |
+| `npm test` | 65 testes em 4 arquivos, 65 passando, 0 falhas, 10,0 s |
 
 O CI roda a suíte com Node 20 e 22. Esta execução local usou só o Node 24.13.1.
 
@@ -524,12 +543,10 @@ O job usa um serviço `postgres:16` com o banco `orkest_test`, exposto na porta 
 
 Estas ainda não foram feitas:
 
-- Fila de refresh no interceptor do Axios, para que requisições concorrentes com token expirado não derrubem a sessão.
 - Seletor de responsável no diálogo de nova tarefa e tela de membros no front.
-- Exibir os erros das mutações e esconder as ações que o usuário não pode executar.
 - Limite de tentativas no login.
 - Paginação na listagem de tarefas.
-- Validação de entrada com schema, retornando 400 para tipos errados.
-- Testes do front-end.
+- Validação com zod no registro, na criação de workspace e no convite de membros, que ainda não passam por schema.
+- Testes do front-end, para trocar os experimentos manuais das decisões 6 e 7 por testes automatizados.
 - Tokens fora do `localStorage`, por exemplo em cookie httpOnly.
 - Deploy da API e do front.
