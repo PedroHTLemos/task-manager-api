@@ -10,3 +10,15 @@ export function useWorkspaces() {
     },
   })
 }
+
+// Detalhe do workspace, com os membros e o role de cada um.
+export function useWorkspace(workspaceId: string) {
+  return useQuery({
+    queryKey: ['workspace', workspaceId],
+    queryFn: async () => {
+      const { data } = await api.get(`/workspaces/${workspaceId}`)
+      return data
+    },
+    enabled: !!workspaceId,
+  })
+}
