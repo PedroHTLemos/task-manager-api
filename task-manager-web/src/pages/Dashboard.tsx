@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { DragDropContext } from '@hello-pangea/dnd'
 import type { DropResult } from '@hello-pangea/dnd'
 import { useAuth } from '../contexts/AuthContext'
-import { useWorkspaces } from '../hooks/useWorkspaces'
+import { useWorkspaces, useWorkspace } from '../hooks/useWorkspaces'
 import { useTasks, useCreateTask, useUpdateTask, useDeleteTask } from '../hooks/useTasks'
 import { KanbanColumn } from '../components/KanbanColumn'
 import { NewTaskModal } from '../components/NewTaskModal'
@@ -21,14 +21,22 @@ export function Dashboard() {
   const { data: workspaces, isLoading: loadingWorkspaces } = useWorkspaces()
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string>('')
   const [showModal, setShowModal] = useState(false)
+  const [actionError, setActionError] = useState('')
 
   const workspaceId = selectedWorkspaceId || workspaces?.[0]?.id || ''
   const hasWorkspaces = !loadingWorkspaces && workspaces?.length > 0
 
   const { data: tasks, isLoading: loadingTasks } = useTasks(workspaceId)
-  const createTask = useCreateTask(workspaceId)
-  const updateTask = useUpdateTask(workspaceId)
-  const deleteTask = useDeleteTask(workspaceId)
+  const { data: workspaceDetail } = useWorkspace(workspaceId)
+  const createTask = useCreateTask(workspaceId, setActionError)
+  const updateTask = useUpdateTask(workspaceId, setActionError)
+  const deleteTask = useDeleteTask(workspaceId, setActionError)
+
+  // O role vem da lista de membros do workspace. Só ADMIN vê e usa o botão de exclusão.
+  const myRole = workspaceDetail?.members?.find(
+    (m: { role: string; user: { id: string } }) => m.user.id === user?.id
+  )?.role
+  const canDelete = myRole === 'ADMIN'
 
   function handleDragEnd(result: DropResult) {
     if (!result.destination) return
@@ -36,6 +44,7 @@ export function Dashboard() {
     const newStatus = destination.droppableId
     const task = tasks?.find((t: any) => t.id === draggableId)
     if (!task || task.status === newStatus) return
+    setActionError('')
     updateTask.mutate({ taskId: draggableId, status: newStatus })
   }
 
@@ -88,6 +97,23 @@ export function Dashboard() {
         </div>
       </header>
 
+      {actionError && (
+        <div
+          role="alert"
+          className="fixed top-4 right-4 z-50 flex items-start gap-3 rounded-xl px-4 py-3 text-sm max-w-sm"
+          style={{ background: '#2a1620', border: '0.5px solid #6b2a3a', color: '#f4b4c0' }}
+        >
+          <span className="flex-1">{actionError}</span>
+          <button
+            onClick={() => setActionError('')}
+            className="text-xs"
+            style={{ background: 'none', color: '#f4b4c0' }}
+          >
+            Fechar
+          </button>
+        </div>
+      )}
+
       {loadingWorkspaces ? (
         <div className="flex gap-4 px-6 py-5">
           <SkeletonColumn />
@@ -133,7 +159,10 @@ export function Dashboard() {
                     title={col.title}
                     color={col.color}
                     tasks={getTasksByStatus(col.id)}
-                    onDelete={(taskId) => deleteTask.mutate(taskId)}
+                    onDelete={canDelete ? (taskId) => {
+                      setActionError('')
+                      deleteTask.mutate(taskId)
+                    } : undefined}
                   />
                 ))}
               </div>
@@ -146,6 +175,7 @@ export function Dashboard() {
         <NewTaskModal
           onClose={() => setShowModal(false)}
           onCreate={(data) => {
+            setActionError('')
             createTask.mutate(data, { onSuccess: () => setShowModal(false) })
           }}
           loading={createTask.isPending}

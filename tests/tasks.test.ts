@@ -32,6 +32,16 @@ describe('POST /workspaces/:workspaceId/tasks', () => {
     expect(res.status).toBe(400)
   })
 
+  it('retorna 400 quando title não é texto', async () => {
+    const { memberA, ws } = await setup()
+
+    const res = await api().post(tasksUrl(ws.id)).set('Authorization', memberA.auth).send({ title: 123 })
+
+    expect(res.status).toBe(400)
+    expect(res.body.error).toBe('Título deve ser texto.')
+    expect(await prisma.task.count({ where: { workspaceId: ws.id } })).toBe(0)
+  })
+
   it('retorna 400 quando assigneeId é string vazia', async () => {
     const { admin, ws } = await setup()
 
@@ -246,6 +256,34 @@ describe('regressões', () => {
     expect(res.status).toBe(400)
     expect(res.body.error).toMatch(/status/i)
     expect((await prisma.task.findUnique({ where: { id: task.id } }))?.status).toBe('TODO')
+  })
+
+  it('PATCH com status de tipo errado retorna 400 e não altera a tarefa', async () => {
+    const { admin, ws } = await setup()
+    const task = await createTask(ws.id, admin.user.id)
+
+    const res = await api()
+      .patch(`${tasksUrl(ws.id)}/${task.id}`)
+      .set('Authorization', admin.auth)
+      .send({ status: 123 })
+
+    expect(res.status).toBe(400)
+    expect(res.body.error).toMatch(/status/i)
+    expect((await prisma.task.findUnique({ where: { id: task.id } }))?.status).toBe('TODO')
+  })
+
+  it('PATCH com assigneeId de tipo errado retorna 400 e não altera a tarefa', async () => {
+    const { admin, ws } = await setup()
+    const task = await createTask(ws.id, admin.user.id)
+
+    const res = await api()
+      .patch(`${tasksUrl(ws.id)}/${task.id}`)
+      .set('Authorization', admin.auth)
+      .send({ assigneeId: 123 })
+
+    expect(res.status).toBe(400)
+    expect(res.body.error).toBe('Responsável deve ser texto ou null.')
+    expect((await prisma.task.findUnique({ where: { id: task.id } }))?.assigneeId).toBeNull()
   })
 
   it('GET com ?status= inválido retorna 400', async () => {

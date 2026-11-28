@@ -2,14 +2,13 @@ import { Response } from 'express'
 import { TaskStatus } from '@prisma/client'
 import prisma from '../prisma/client'
 import { AuthRequest } from '../middlewares/auth.middleware'
+import { createTaskBody, updateTaskBody, INVALID_STATUS_MESSAGE } from '../validation/task.schema'
 
 const STATUS_VALUES = Object.values(TaskStatus)
 
 function isValidStatus(value: unknown): value is TaskStatus {
   return typeof value === 'string' && (STATUS_VALUES as string[]).includes(value)
 }
-
-const INVALID_STATUS_MESSAGE = `Status inválido. Use ${STATUS_VALUES.join(', ')}.`
 
 // Valida o responsável: null/undefined (sem responsável) é aceito;
 // qualquer outro valor precisa ser membro do workspace. String vazia não é membro, então vira erro.
@@ -28,11 +27,11 @@ async function findAssigneeError(workspaceId: string, assigneeId: unknown): Prom
 export async function createTask(req: AuthRequest, res: Response) {
   try {
     const { workspaceId } = req.params
-    const { title, description, assigneeId } = req.body
-
-    if (!title) {
-      return res.status(400).json({ error: 'Título é obrigatório.' })
+    const parsed = createTaskBody.safeParse(req.body)
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.issues[0].message })
     }
+    const { title, description, assigneeId } = parsed.data
 
     const assigneeError = await findAssigneeError(workspaceId, assigneeId)
     if (assigneeError) {
@@ -112,7 +111,6 @@ export async function getTask(req: AuthRequest, res: Response) {
 export async function updateTask(req: AuthRequest, res: Response) {
   try {
     const { workspaceId, taskId } = req.params
-    const { title, description, status, assigneeId } = req.body
 
     const task = await prisma.task.findFirst({
       where: { id: taskId, workspaceId },
@@ -136,9 +134,11 @@ export async function updateTask(req: AuthRequest, res: Response) {
       return res.status(403).json({ error: 'Você só pode editar tarefas atribuídas a você.' })
     }
 
-    if (status && !isValidStatus(status)) {
-      return res.status(400).json({ error: INVALID_STATUS_MESSAGE })
+    const parsed = updateTaskBody.safeParse(req.body)
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.issues[0].message })
     }
+    const { title, description, status, assigneeId } = parsed.data
 
     const assigneeError = await findAssigneeError(workspaceId, assigneeId)
     if (assigneeError) {
