@@ -20,12 +20,12 @@ function renderLogin() {
 }
 
 describe('modo demo na tela de login (VITE_DEMO_MODE=true)', () => {
-  it('mostra os botões de ADMIN e MEMBER e o aviso de dados reiniciados', () => {
+  it('mostra os botões de preencher como ADMIN e MEMBER e o aviso de dados reiniciados', () => {
     vi.stubEnv('VITE_DEMO_MODE', 'true')
     renderLogin()
 
-    expect(screen.getByRole('button', { name: 'Entrar como ADMIN' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Entrar como MEMBER' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Preencher como ADMIN' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Preencher como MEMBER' })).toBeInTheDocument()
     expect(screen.getByText(DEMO_BANNER)).toBeInTheDocument()
   })
 
@@ -40,12 +40,31 @@ describe('modo demo na tela de login (VITE_DEMO_MODE=true)', () => {
   it('fora do modo demo não mostra os botões nem o aviso', () => {
     renderLogin()
 
-    expect(screen.queryByRole('button', { name: 'Entrar como ADMIN' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Entrar como MEMBER' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Preencher como ADMIN' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Preencher como MEMBER' })).not.toBeInTheDocument()
     expect(screen.queryByText(DEMO_BANNER)).not.toBeInTheDocument()
   })
 
-  it('"Entrar como MEMBER" faz login real na API com a conta da Ana e salva os tokens', async () => {
+  it('"Preencher como MEMBER" preenche email e senha e não chama a API', async () => {
+    vi.stubEnv('VITE_DEMO_MODE', 'true')
+    let chamadasAoLogin = 0
+    server.use(
+      http.post(`${API_URL}/auth/login`, () => {
+        chamadasAoLogin++
+        return HttpResponse.json({ user: anaUser, accessToken: 'access-ana', refreshToken: 'refresh-ana' })
+      }),
+    )
+    renderLogin()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Preencher como MEMBER' }))
+
+    expect(screen.getByPlaceholderText('seu@email.com')).toHaveValue(anaUser.email)
+    expect(screen.getByPlaceholderText('••••••••')).toHaveValue(DEMO_PASSWORD)
+    expect(chamadasAoLogin).toBe(0)
+    expect(screen.queryByText('Painel de teste')).not.toBeInTheDocument()
+  })
+
+  it('depois de preencher, o envio do formulário faz o login real com a conta da Ana', async () => {
     vi.stubEnv('VITE_DEMO_MODE', 'true')
     let corpoRecebido: unknown
     server.use(
@@ -56,7 +75,8 @@ describe('modo demo na tela de login (VITE_DEMO_MODE=true)', () => {
     )
     renderLogin()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Entrar como MEMBER' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Preencher como MEMBER' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Entrar' }))
 
     expect(await screen.findByText('Painel de teste')).toBeInTheDocument()
     expect(corpoRecebido).toEqual({ email: anaUser.email, password: DEMO_PASSWORD })
@@ -64,7 +84,7 @@ describe('modo demo na tela de login (VITE_DEMO_MODE=true)', () => {
     expect(localStorage.getItem('refreshToken')).toBe('refresh-ana')
   })
 
-  it('"Entrar como ADMIN" faz login real na API com a conta demo', async () => {
+  it('"Preencher como ADMIN" seguido de Entrar faz login com a conta demo', async () => {
     vi.stubEnv('VITE_DEMO_MODE', 'true')
     let corpoRecebido: unknown
     server.use(
@@ -75,13 +95,14 @@ describe('modo demo na tela de login (VITE_DEMO_MODE=true)', () => {
     )
     renderLogin()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Entrar como ADMIN' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Preencher como ADMIN' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Entrar' }))
 
     expect(await screen.findByText('Painel de teste')).toBeInTheDocument()
     expect(corpoRecebido).toEqual({ email: demoUser.email, password: DEMO_PASSWORD })
   })
 
-  it('um botão da demo com credencial recusada mostra o erro e não entra', async () => {
+  it('credencial recusada depois de preencher mostra o erro e não entra', async () => {
     vi.stubEnv('VITE_DEMO_MODE', 'true')
     server.use(
       http.post(`${API_URL}/auth/login`, () =>
@@ -90,7 +111,8 @@ describe('modo demo na tela de login (VITE_DEMO_MODE=true)', () => {
     )
     renderLogin()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Entrar como MEMBER' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Preencher como MEMBER' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Entrar' }))
 
     expect(await screen.findByText('Email ou senha incorretos.')).toBeInTheDocument()
     expect(screen.queryByText('Painel de teste')).not.toBeInTheDocument()

@@ -9,6 +9,9 @@ import { notFoundHandler, errorHandler } from './middlewares/error.middleware'
 
 const app = express()
 
+// Não anuncia a stack (X-Powered-By: Express) em nenhuma resposta.
+app.disable('x-powered-by')
+
 // Atrás do proxy da Vercel, o IP do cliente está em X-Forwarded-For. Sem isso, o rate limit veria o IP do proxy.
 app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY))
 

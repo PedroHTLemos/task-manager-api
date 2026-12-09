@@ -163,7 +163,7 @@ describe('fila de refresh do interceptor (src/api/axios.ts)', () => {
     server.use(
       http.get(`${API_URL}/auth/me`, ({ request }) => {
         if (request.headers.get('authorization') === 'Bearer access-2') {
-          return HttpResponse.json({ id: 'user-demo', name: 'Conta Demo', email: 'demo@taskmanager.com' })
+          return HttpResponse.json({ id: 'user-demo', name: 'Conta Demo', email: 'demo@orkest.com.br' })
         }
         return HttpResponse.json(UNAUTHORIZED, { status: 401 })
       }),
@@ -175,7 +175,7 @@ describe('fila de refresh do interceptor (src/api/axios.ts)', () => {
 
     const response = await api.get('/auth/me')
 
-    expect(response.data).toMatchObject({ email: 'demo@taskmanager.com' })
+    expect(response.data).toMatchObject({ email: 'demo@orkest.com.br' })
     expect(refreshCalls).toBe(1)
     expect(localStorage.getItem('accessToken')).toBe('access-2')
     expect(location.href).toBe('http://localhost:5173/dashboard')
@@ -197,7 +197,7 @@ describe('fila de refresh do interceptor (src/api/axios.ts)', () => {
     )
 
     await expect(
-      api.post('/auth/login', { email: 'demo@taskmanager.com', password: 'errada' }),
+      api.post('/auth/login', { email: 'demo@orkest.com.br', password: 'errada' }),
     ).rejects.toMatchObject({ response: { status: 401, data: { error: 'Credenciais inválidas.' } } })
     expect(refreshCalls).toBe(0)
     expect(location.href).toBe('http://localhost:5173/dashboard')
