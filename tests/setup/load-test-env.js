@@ -7,6 +7,10 @@ function loadTestEnv() {
   const result = config({ path: path.resolve(__dirname, '../../.env.test'), override: true, quiet: true })
   if (result.error) throw result.error
 
+  // O CLI do Prisma (migrate deploy da globalSetup) usa DIRECT_URL. Sem isto, um DIRECT_URL do .env
+  // de desenvolvimento seria migrado no lugar do banco de teste.
+  process.env.DIRECT_URL = process.env.DATABASE_URL
+
   const dbName = new URL(process.env.DATABASE_URL).pathname.replace(/^\//, '')
   if (!dbName.endsWith('_test')) {
     throw new Error(

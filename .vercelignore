@@ -1,0 +1,13 @@
+# O projeto da API na Vercel é a raiz, mas só precisa da API.
+# Front, testes, documentação e CI não entram no build da API.
+task-manager-web/
+tests/
+docs/
+.github/
+dist/
+scripts/
+docker-compose.test.yml
+jest.config.js
+tsconfig.test.json
+# Arquivos de ambiente locais não sobem. As variáveis ficam no painel da Vercel.
+.env*
