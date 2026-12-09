@@ -5,6 +5,7 @@ import { PrivateRoute } from './routes/PrivateRoute'
 import { Login } from './pages/Login'
 import { Register } from './pages/Register'
 import { Dashboard } from './pages/Dashboard'
+import { isRegistrationEnabled } from './config/env'
 
 const queryClient = new QueryClient()
 
@@ -15,7 +16,10 @@ export default function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<Login />} />
-            <Route path="/register" element={<Register />} />
+            <Route
+              path="/register"
+              element={isRegistrationEnabled() ? <Register /> : <Navigate to="/login" replace />}
+            />
             <Route
               path="/dashboard"
               element={

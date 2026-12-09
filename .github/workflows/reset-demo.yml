@@ -1,0 +1,50 @@
+name: Reset da demo
+
+# Apaga e recria os dados da demo no Neon. A trava de scripts/check-demo-db.mjs roda antes de tudo
+# que usa a URL: se o banco não terminar em "_demo", o job para antes do seed.
+
+on:
+  schedule:
+    # 06:00 UTC, que é 03:00 em Brasília.
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reset-demo
+  cancel-in-progress: false
+
+jobs:
+  reset:
+    name: Resetar o banco da demo
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: "Trava: o banco precisa terminar em _demo"
+        env:
+          DEMO_DATABASE_URL: ${{ secrets.DEMO_DATABASE_URL }}
+        run: node scripts/check-demo-db.mjs
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Gerar Prisma Client
+        run: npx prisma generate
+
+      - name: Seed da demo
+        env:
+          DATABASE_URL: ${{ secrets.DEMO_DATABASE_URL }}
+          DIRECT_URL: ${{ secrets.DEMO_DATABASE_URL }}
+        run: npx prisma db seed

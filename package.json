@@ -4,6 +4,7 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "npx prisma generate && echo ok",
+    "postinstall": "prisma generate",
     "start": "ts-node --transpile-only src/server.ts",
     "test": "jest --runInBand",
     "test:db:up": "docker compose -f docker-compose.test.yml up -d --wait",
