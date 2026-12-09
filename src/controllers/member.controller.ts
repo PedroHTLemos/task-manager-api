@@ -1,15 +1,16 @@
 import { Response } from 'express'
 import prisma from '../prisma/client'
 import { AuthRequest } from '../middlewares/auth.middleware'
+import { inviteMemberBody } from '../validation/member.schema'
 
 export async function inviteMember(req: AuthRequest, res: Response) {
   try {
     const { workspaceId } = req.params
-    const { email, role } = req.body
-
-    if (!email) {
-      return res.status(400).json({ error: 'Email é obrigatório.' })
+    const parsed = inviteMemberBody.safeParse(req.body)
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.issues[0].message })
     }
+    const { email, role } = parsed.data
 
     const userToInvite = await prisma.user.findUnique({ where: { email } })
     if (!userToInvite) {
@@ -33,7 +34,7 @@ export async function inviteMember(req: AuthRequest, res: Response) {
       data: {
         userId: userToInvite.id,
         workspaceId,
-        role: role === 'ADMIN' ? 'ADMIN' : 'MEMBER',
+        role: role ?? 'MEMBER',
       },
       include: {
         user: { select: { id: true, name: true, email: true } },

@@ -1,6 +1,8 @@
 import { Request, Response } from 'express'
 import bcrypt from 'bcryptjs'
 import prisma from '../prisma/client'
+import { registerBody } from '../validation/auth.schema'
+import { registrationEnabled } from '../config/settings'
 import {
   generateAccessToken,
   generateRefreshToken,
@@ -9,11 +11,15 @@ import {
 
 export async function register(req: Request, res: Response) {
   try {
-    const { name, email, password } = req.body
-
-    if (!name || !email || !password) {
-      return res.status(400).json({ error: 'Todos os campos são obrigatórios.' })
+    if (!registrationEnabled()) {
+      return res.status(403).json({ error: 'Cadastro desativado nesta instância.' })
     }
+
+    const parsed = registerBody.safeParse(req.body)
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.issues[0].message })
+    }
+    const { name, email, password } = parsed.data
 
     const existing = await prisma.user.findUnique({ where: { email } })
     if (existing) {

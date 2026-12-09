@@ -5,6 +5,11 @@ import app from '../../src/app'
 import prisma from '../../src/prisma/client'
 
 export const TEST_PASSWORD = 'senha1234'
+// Senha usada só em casos de falha. Constante com nome explícito, para não parecer segredo em código.
+export const SENHA_FALSA_DE_TESTE = 'x'
+// Senhas de cadastro abaixo e no limite do mínimo de 6 caracteres.
+export const SENHA_CURTA_DE_TESTE = 'abcde'
+export const SENHA_MINIMA_DE_TESTE = 'abcdef'
 
 export const api = () => request(app)
 

@@ -1,14 +1,15 @@
 import { Response } from 'express'
 import prisma from '../prisma/client'
 import { AuthRequest } from '../middlewares/auth.middleware'
+import { createWorkspaceBody } from '../validation/workspace.schema'
 
 export async function createWorkspace(req: AuthRequest, res: Response) {
   try {
-    const { name } = req.body
-
-    if (!name) {
-      return res.status(400).json({ error: 'Nome do workspace é obrigatório.' })
+    const parsed = createWorkspaceBody.safeParse(req.body)
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.issues[0].message })
     }
+    const { name } = parsed.data
 
     const workspace = await prisma.workspace.create({
       data: {
