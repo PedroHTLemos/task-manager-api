@@ -3,6 +3,8 @@ import type { FormEvent } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../contexts/useAuth'
 import { Logo } from '../components/Logo'
+import { DEMO_ACCOUNTS, DEMO_BANNER, DEMO_PASSWORD } from '../config/demo'
+import { isDemoMode, isRegistrationEnabled } from '../config/env'
 
 export function Login() {
   const { login } = useAuth()
@@ -13,18 +15,23 @@ export function Login() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault()
+  // Login real pela API. Os botões da demo usam o mesmo caminho do formulário.
+  async function signIn(emailToUse: string, passwordToUse: string) {
     setError('')
     setLoading(true)
     try {
-      await login(email, password)
+      await login(emailToUse, passwordToUse)
       navigate('/dashboard')
     } catch {
       setError('Email ou senha incorretos.')
     } finally {
       setLoading(false)
     }
+  }
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault()
+    signIn(email, password)
   }
 
   return (
@@ -104,21 +111,34 @@ export function Login() {
           </form>
         </div>
 
-        <p className="text-center text-sm mt-5" style={{ color: '#6b6b8a' }}>
-          Não tem conta?{' '}
-          <Link to="/register" style={{ color: '#8b7cf8' }}>
-            Cadastre-se
-          </Link>
-        </p>
+        {isRegistrationEnabled() && (
+          <p className="text-center text-sm mt-5" style={{ color: '#6b6b8a' }}>
+            Não tem conta?{' '}
+            <Link to="/register" style={{ color: '#8b7cf8' }}>
+              Cadastre-se
+            </Link>
+          </p>
+        )}
 
-        <div className="mt-6 rounded-xl p-4 flex items-start gap-3" style={{ background: '#1a1a2e', border: '0.5px solid #2a2a45' }}>
-          <div className="w-2 h-2 rounded-full mt-1 flex-shrink-0" style={{ background: '#1D9E75' }}></div>
-          <div>
-            <p className="text-xs font-medium" style={{ color: '#c8c8e8' }}>Conta de demonstração</p>
-            <p className="text-xs mt-0.5" style={{ color: '#6b6b8a' }}>demo@taskmanager.com</p>
-            <p className="text-xs" style={{ color: '#6b6b8a' }}>Senha: demo1234</p>
+        {isDemoMode() && (
+          <div className="mt-6 rounded-xl p-4" style={{ background: '#1a1a2e', border: '0.5px solid #2a2a45' }}>
+            <p className="text-xs" style={{ color: '#6b6b8a' }}>{DEMO_BANNER}</p>
+            <div className="flex flex-col gap-2 mt-3">
+              {DEMO_ACCOUNTS.map((account) => (
+                <button
+                  key={account.email}
+                  type="button"
+                  disabled={loading}
+                  onClick={() => signIn(account.email, DEMO_PASSWORD)}
+                  className="w-full py-2.5 rounded-xl text-sm"
+                  style={{ background: '#0f0f14', border: '0.5px solid #2a2a45', color: '#c8c8e8' }}
+                >
+                  {account.label}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
       </div>
     </div>
