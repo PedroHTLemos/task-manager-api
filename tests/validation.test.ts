@@ -1,10 +1,19 @@
-import { api, createAuthenticatedUser, createWorkspace, createUser, TEST_PASSWORD, SENHA_FALSA_DE_TESTE } from './helpers'
+import { api, createAuthenticatedUser, createWorkspace, createUser, TEST_PASSWORD, SENHA_FALSA_DE_TESTE, SENHA_CURTA_DE_TESTE } from './helpers'
 import { randomUUID } from 'node:crypto'
 import prisma from '../src/prisma/client'
 
 const novoEmail = () => `valida-${randomUUID()}@teste.com`
 
 describe('POST /auth/register com zod', () => {
+  it('senha com menos de 6 caracteres retorna 400 com mensagem própria', async () => {
+    const res = await api()
+      .post('/auth/register')
+      .send({ name: 'Ana', email: novoEmail(), password: SENHA_CURTA_DE_TESTE })
+
+    expect(res.status).toBe(400)
+    expect(res.body.error).toBe('Senha deve ter pelo menos 6 caracteres.')
+  })
+
   it('name de tipo errado retorna 400 (antes respondia 500)', async () => {
     const res = await api()
       .post('/auth/register')
@@ -96,5 +105,52 @@ describe('senha inválida em login usa constante de teste', () => {
     const res = await api().post('/auth/login').send({ email: user.email, password: SENHA_FALSA_DE_TESTE })
 
     expect(res.status).toBe(401)
+  })
+})
+
+describe('POST /workspaces/:workspaceId/members com role', () => {
+  it('role inválido retorna 400 com a lista de valores aceitos', async () => {
+    const owner = await createAuthenticatedUser()
+    const workspace = await createWorkspace(owner.user.id)
+    const convidado = await createUser()
+
+    const res = await api()
+      .post(`/workspaces/${workspace.id}/members`)
+      .set('Authorization', owner.auth)
+      .send({ email: convidado.email, role: 'OWNER' })
+
+    expect(res.status).toBe(400)
+    expect(res.body.error).toBe('Papel inválido. Use ADMIN ou MEMBER.')
+    expect(await prisma.member.findUnique({
+      where: { userId_workspaceId: { userId: convidado.id, workspaceId: workspace.id } },
+    })).toBeNull()
+  })
+
+  it('role ausente cria o membro como MEMBER, como antes', async () => {
+    const owner = await createAuthenticatedUser()
+    const workspace = await createWorkspace(owner.user.id)
+    const convidado = await createUser()
+
+    const res = await api()
+      .post(`/workspaces/${workspace.id}/members`)
+      .set('Authorization', owner.auth)
+      .send({ email: convidado.email })
+
+    expect(res.status).toBe(201)
+    expect(res.body.role).toBe('MEMBER')
+  })
+
+  it('role ADMIN é aceito', async () => {
+    const owner = await createAuthenticatedUser()
+    const workspace = await createWorkspace(owner.user.id)
+    const convidado = await createUser()
+
+    const res = await api()
+      .post(`/workspaces/${workspace.id}/members`)
+      .set('Authorization', owner.auth)
+      .send({ email: convidado.email, role: 'ADMIN' })
+
+    expect(res.status).toBe(201)
+    expect(res.body.role).toBe('ADMIN')
   })
 })

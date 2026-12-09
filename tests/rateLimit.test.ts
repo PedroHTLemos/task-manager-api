@@ -2,7 +2,7 @@ import express from 'express'
 import request from 'supertest'
 import { createAuthRouter } from '../src/routes/auth.routes'
 import { createAuthRateLimiter } from '../src/middlewares/rateLimit.middleware'
-import { TEST_PASSWORD, SENHA_FALSA_DE_TESTE } from './helpers'
+import { TEST_PASSWORD, SENHA_FALSA_DE_TESTE, createUser } from './helpers'
 
 // App mínimo com limite de 2 tentativas por janela. O app real usa AUTH_RATE_LIMIT_MAX (1000 no .env.test).
 function appComLimite(limit: number) {
@@ -45,5 +45,24 @@ describe('limite de tentativas em /auth/login e /auth/register', () => {
     const res = await request(app).post('/auth/refresh').send({})
 
     expect(res.status).toBe(400)
+  })
+
+  it('logins com sucesso não contam: três seguidos passam, e depois as falhas chegam a 429', async () => {
+    const app = appComLimite(2)
+    const user = await createUser()
+
+    for (let i = 0; i < 3; i++) {
+      const ok = await request(app).post('/auth/login').send({ email: user.email, password: TEST_PASSWORD })
+      expect(ok.status).toBe(200)
+    }
+
+    const corpoErrado = { email: user.email, password: SENHA_FALSA_DE_TESTE }
+    const falha1 = await request(app).post('/auth/login').send(corpoErrado)
+    const falha2 = await request(app).post('/auth/login').send(corpoErrado)
+    const falha3 = await request(app).post('/auth/login').send(corpoErrado)
+
+    expect(falha1.status).toBe(401)
+    expect(falha2.status).toBe(401)
+    expect(falha3.status).toBe(429)
   })
 })

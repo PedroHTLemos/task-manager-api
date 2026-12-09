@@ -1,4 +1,4 @@
-import { api, TEST_PASSWORD } from './helpers'
+import { api, TEST_PASSWORD, SENHA_MINIMA_DE_TESTE } from './helpers'
 import { randomUUID } from 'node:crypto'
 
 const novoEmail = () => `cadastro-${randomUUID()}@teste.com`
@@ -43,6 +43,14 @@ describe('REGISTRATION_ENABLED', () => {
     process.env.REGISTRATION_ENABLED = 'true'
 
     const res = await api().post('/auth/register').send({ name: 'Ana', email: novoEmail(), password: TEST_PASSWORD })
+
+    expect(res.status).toBe(201)
+  })
+
+  it('senha com exatamente 6 caracteres é aceita no cadastro', async () => {
+    delete process.env.REGISTRATION_ENABLED
+
+    const res = await api().post('/auth/register').send({ name: 'Ana', email: novoEmail(), password: SENHA_MINIMA_DE_TESTE })
 
     expect(res.status).toBe(201)
   })

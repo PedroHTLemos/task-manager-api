@@ -10,8 +10,7 @@ export async function inviteMember(req: AuthRequest, res: Response) {
     if (!parsed.success) {
       return res.status(400).json({ error: parsed.error.issues[0].message })
     }
-    const { email } = parsed.data
-    const { role } = req.body
+    const { email, role } = parsed.data
 
     const userToInvite = await prisma.user.findUnique({ where: { email } })
     if (!userToInvite) {
@@ -35,7 +34,7 @@ export async function inviteMember(req: AuthRequest, res: Response) {
       data: {
         userId: userToInvite.id,
         workspaceId,
-        role: role === 'ADMIN' ? 'ADMIN' : 'MEMBER',
+        role: role ?? 'MEMBER',
       },
       include: {
         user: { select: { id: true, name: true, email: true } },

@@ -16,11 +16,11 @@ export function registrationEnabled(): boolean {
   return process.env.REGISTRATION_ENABLED?.trim().toLowerCase() !== 'false'
 }
 
-// Número de proxies à frente da API. Em produção, a Vercel é um proxy: 1.
+// Quantos proxies ficam na frente da API. Sem a variável, false: X-Forwarded-For é ignorado.
+// Só um inteiro positivo liga a leitura (na Vercel, 1). Qualquer outro valor vira false.
 export function parseTrustProxy(value: string | undefined): number | false {
-  if (value?.trim().toLowerCase() === 'false') return false
-  const hops = Number(value)
-  return Number.isInteger(hops) && hops >= 0 ? hops : 1
+  const hops = Number(value?.trim())
+  return Number.isInteger(hops) && hops >= 1 ? hops : false
 }
 
 // Inteiro positivo lido do ambiente, com valor padrão quando a variável falta ou é inválida.
