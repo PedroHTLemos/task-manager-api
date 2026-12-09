@@ -155,4 +155,51 @@ describe('fila de refresh do interceptor (src/api/axios.ts)', () => {
     expect(refreshCalls).toBe(1)
     expect(location.href).toBe('http://localhost:5173/dashboard')
   })
+
+  it('401 em /auth/me com token expirado dispara o refresh e repete a requisição', async () => {
+    const api = await loadApi()
+    let refreshCalls = 0
+
+    server.use(
+      http.get(`${API_URL}/auth/me`, ({ request }) => {
+        if (request.headers.get('authorization') === 'Bearer access-2') {
+          return HttpResponse.json({ id: 'user-demo', name: 'Conta Demo', email: 'demo@taskmanager.com' })
+        }
+        return HttpResponse.json(UNAUTHORIZED, { status: 401 })
+      }),
+      http.post(REFRESH, () => {
+        refreshCalls++
+        return HttpResponse.json({ accessToken: 'access-2', refreshToken: 'refresh-2' })
+      }),
+    )
+
+    const response = await api.get('/auth/me')
+
+    expect(response.data).toMatchObject({ email: 'demo@taskmanager.com' })
+    expect(refreshCalls).toBe(1)
+    expect(localStorage.getItem('accessToken')).toBe('access-2')
+    expect(location.href).toBe('http://localhost:5173/dashboard')
+  })
+
+  it('401 em /auth/login não chama o refresh, não redireciona e devolve o erro ao chamador', async () => {
+    const api = await loadApi()
+    localStorage.removeItem('accessToken')
+    let refreshCalls = 0
+
+    server.use(
+      http.post(`${API_URL}/auth/login`, () =>
+        HttpResponse.json({ error: 'Credenciais inválidas.' }, { status: 401 }),
+      ),
+      http.post(REFRESH, () => {
+        refreshCalls++
+        return HttpResponse.json({ accessToken: 'x', refreshToken: 'y' })
+      }),
+    )
+
+    await expect(
+      api.post('/auth/login', { email: 'demo@taskmanager.com', password: 'errada' }),
+    ).rejects.toMatchObject({ response: { status: 401, data: { error: 'Credenciais inválidas.' } } })
+    expect(refreshCalls).toBe(0)
+    expect(location.href).toBe('http://localhost:5173/dashboard')
+  })
 })

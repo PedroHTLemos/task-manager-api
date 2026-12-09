@@ -36,11 +36,17 @@ function renewSession() {
   return refreshing
 }
 
+// Login e cadastro respondem 401 para credencial errada, e não há sessão a renovar.
+// Essas rotas pulam o refresh e o redirecionamento, para a tela mostrar o erro.
+// /auth/me fica de fora desta lista: com o access token expirado, precisa passar pelo refresh.
+const ROUTES_WITHOUT_SESSION = ['/auth/login', '/auth/register']
+
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const original = error.config
-    if (error.response?.status === 401 && !original._retry) {
+    const skipRenewal = ROUTES_WITHOUT_SESSION.includes(original?.url)
+    if (error.response?.status === 401 && !original._retry && !skipRenewal) {
       original._retry = true
 
       // A requisição saiu com um token que já foi substituído por outra renovação:

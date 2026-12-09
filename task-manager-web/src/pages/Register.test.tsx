@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router-dom'
@@ -62,7 +62,9 @@ describe('Register (src/pages/Register.tsx)', () => {
     expect(screen.getByPlaceholderText('mínimo 6 caracteres')).toHaveAttribute('minlength', '6')
   })
 
-  it('erro da API (email já cadastrado) mostra a mensagem na tela', async () => {
+  it('erro da API (email já cadastrado) mostra a mensagem na tela sem redirecionar', async () => {
+    const location = { href: 'http://localhost:5173/register' }
+    vi.stubGlobal('location', location)
     server.use(
       http.post(`${API_URL}/auth/register`, () =>
         HttpResponse.json({ error: 'Email já cadastrado.' }, { status: 409 }),
@@ -77,5 +79,6 @@ describe('Register (src/pages/Register.tsx)', () => {
 
     expect(await screen.findByText('Erro ao criar conta. Tente outro email.')).toBeInTheDocument()
     expect(screen.queryByText('Painel de teste')).not.toBeInTheDocument()
+    expect(location.href).toBe('http://localhost:5173/register')
   })
 })

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router-dom'
 import { http, HttpResponse } from 'msw'
@@ -40,29 +40,7 @@ describe('Login (src/pages/Login.tsx)', () => {
     expect(localStorage.getItem('refreshToken')).toBe('refresh-1')
   })
 
-  it('credencial inválida não salva tokens e não navega para o dashboard', async () => {
-    const location = { href: 'http://localhost:5173/login' }
-    vi.stubGlobal('location', location)
-    server.use(
-      http.post(`${API_URL}/auth/login`, () =>
-        HttpResponse.json({ error: 'Credenciais inválidas.' }, { status: 401 }),
-      ),
-    )
-    renderLogin()
-
-    await fillAndSubmit('demo@taskmanager.com', 'senha-errada')
-
-    await waitFor(() => expect(localStorage.getItem('refreshToken')).toBeNull())
-    expect(localStorage.getItem('accessToken')).toBeNull()
-    expect(screen.queryByText('Painel de teste')).not.toBeInTheDocument()
-  })
-
-  // BUG CONHECIDO, documentado aqui e não corrigido nesta fase.
-  // Um 401 de /auth/login passa pelo interceptor de src/api/axios.ts: sem refresh token, ele limpa
-  // o localStorage e faz window.location.href = '/login'. No navegador isso recarrega a página e a
-  // mensagem de erro some. Este teste falha de propósito enquanto o bug existir: quando o interceptor
-  // ignorar /auth/login, ele passa a falhar e deve ser trocado por um teste normal.
-  it.fails('credencial inválida mostra o erro sem redirecionar a página (bug conhecido do interceptor)', async () => {
+  it('credencial inválida mostra o erro, não salva tokens e não mexe em window.location', async () => {
     const location = { href: 'http://localhost:5173/login' }
     vi.stubGlobal('location', location)
     server.use(
@@ -75,6 +53,9 @@ describe('Login (src/pages/Login.tsx)', () => {
     await fillAndSubmit('demo@taskmanager.com', 'senha-errada')
 
     expect(await screen.findByText('Email ou senha incorretos.')).toBeInTheDocument()
+    expect(localStorage.getItem('accessToken')).toBeNull()
+    expect(localStorage.getItem('refreshToken')).toBeNull()
+    expect(screen.queryByText('Painel de teste')).not.toBeInTheDocument()
     expect(location.href).toBe('http://localhost:5173/login')
   })
 })
