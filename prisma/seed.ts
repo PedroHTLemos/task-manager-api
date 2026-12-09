@@ -16,10 +16,15 @@ async function main() {
   await prisma.task.deleteMany({})
   await prisma.member.deleteMany({})
   await prisma.workspace.deleteMany({})
+  // Os emails antigos (@taskmanager.com) ficam na lista de propósito: a demo tinha essas contas
+  // antes da troca de domínio. Sem isso, o reset no Neon deixaria as contas antigas ativas.
   await prisma.user.deleteMany({
     where: {
       email: {
         in: [
+          'demo@orkest.com.br',
+          'ana@orkest.com.br',
+          'carlos@orkest.com.br',
           'demo@taskmanager.com',
           'ana@taskmanager.com',
           'carlos@taskmanager.com',
@@ -34,7 +39,7 @@ async function main() {
   const demo = await prisma.user.create({
     data: {
       name: 'Conta Demo',
-      email: 'demo@taskmanager.com',
+      email: 'demo@orkest.com.br',
       passwordHash,
     },
   })
@@ -42,7 +47,7 @@ async function main() {
   const ana = await prisma.user.create({
     data: {
       name: 'Ana Silva',
-      email: 'ana@taskmanager.com',
+      email: 'ana@orkest.com.br',
       passwordHash,
     },
   })
@@ -50,7 +55,7 @@ async function main() {
   const carlos = await prisma.user.create({
     data: {
       name: 'Carlos Mendes',
-      email: 'carlos@taskmanager.com',
+      email: 'carlos@orkest.com.br',
       passwordHash,
     },
   })
@@ -149,7 +154,7 @@ async function main() {
   console.log('🎉 Seed concluído!')
   console.log('')
   console.log('Credenciais de demonstração:')
-  console.log('  Email:  demo@taskmanager.com')
+  console.log('  Email:  demo@orkest.com.br')
   console.log('  Senha:  demo1234')
 }
 
