@@ -1,37 +1,21 @@
-import { createContext, useContext, useState, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import type { ReactNode } from 'react'
 import api from '../api/axios'
-
-interface User {
-  id: string
-  name: string
-  email: string
-}
-
-interface AuthContextData {
-  user: User | null
-  loading: boolean
-  login: (email: string, password: string) => Promise<void>
-  register: (name: string, email: string, password: string) => Promise<void>
-  logout: () => void
-}
-
-const AuthContext = createContext<AuthContextData>({} as AuthContextData)
+import { AuthContext } from './useAuth'
+import type { User } from './useAuth'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
-  const [loading, setLoading] = useState(true)
+  // Com token salvo, a tela espera o /auth/me. Sem token, não há o que esperar.
+  const [loading, setLoading] = useState(() => !!localStorage.getItem('accessToken'))
 
   useEffect(() => {
     const token = localStorage.getItem('accessToken')
-    if (token) {
-      api.get('/auth/me')
-        .then(({ data }) => setUser(data))
-        .catch(() => localStorage.clear())
-        .finally(() => setLoading(false))
-    } else {
-      setLoading(false)
-    }
+    if (!token) return
+    api.get('/auth/me')
+      .then(({ data }) => setUser(data))
+      .catch(() => localStorage.clear())
+      .finally(() => setLoading(false))
   }, [])
 
   async function login(email: string, password: string) {
@@ -61,5 +45,3 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     </AuthContext.Provider>
   )
 }
-
-export const useAuth = () => useContext(AuthContext)
