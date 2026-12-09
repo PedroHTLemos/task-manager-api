@@ -18,7 +18,7 @@ function renderRegister() {
   )
 }
 
-const newUser = { id: 'user-new', name: 'Nova Pessoa', email: 'nova@taskmanager.com' }
+const newUser = { id: 'user-new', name: 'Nova Pessoa', email: 'nova@orkest.com.br' }
 
 describe('Register (src/pages/Register.tsx)', () => {
   it('cadastro com sucesso salva os tokens e navega para /dashboard', async () => {
@@ -30,7 +30,7 @@ describe('Register (src/pages/Register.tsx)', () => {
     renderRegister()
 
     await userEvent.type(screen.getByPlaceholderText('Seu nome'), 'Nova Pessoa')
-    await userEvent.type(screen.getByPlaceholderText('seu@email.com'), 'nova@taskmanager.com')
+    await userEvent.type(screen.getByPlaceholderText('seu@email.com'), 'nova@orkest.com.br')
     await userEvent.type(screen.getByPlaceholderText('mínimo 6 caracteres'), 'senha123')
     await userEvent.click(screen.getByRole('button', { name: 'Criar conta' }))
 
@@ -48,7 +48,7 @@ describe('Register (src/pages/Register.tsx)', () => {
     )
     renderRegister()
 
-    await userEvent.type(screen.getByPlaceholderText('seu@email.com'), 'nova@taskmanager.com')
+    await userEvent.type(screen.getByPlaceholderText('seu@email.com'), 'nova@orkest.com.br')
     await userEvent.type(screen.getByPlaceholderText('mínimo 6 caracteres'), 'senha123')
     await userEvent.click(screen.getByRole('button', { name: 'Criar conta' }))
 
@@ -73,7 +73,7 @@ describe('Register (src/pages/Register.tsx)', () => {
     renderRegister()
 
     await userEvent.type(screen.getByPlaceholderText('Seu nome'), 'Nova Pessoa')
-    await userEvent.type(screen.getByPlaceholderText('seu@email.com'), 'ana@taskmanager.com')
+    await userEvent.type(screen.getByPlaceholderText('seu@email.com'), 'ana@orkest.com.br')
     await userEvent.type(screen.getByPlaceholderText('mínimo 6 caracteres'), 'senha123')
     await userEvent.click(screen.getByRole('button', { name: 'Criar conta' }))
 

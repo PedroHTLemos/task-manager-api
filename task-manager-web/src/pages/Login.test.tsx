@@ -33,7 +33,7 @@ describe('Login (src/pages/Login.tsx)', () => {
     )
     renderLogin()
 
-    await fillAndSubmit('demo@taskmanager.com', 'demo1234')
+    await fillAndSubmit('demo@orkest.com.br', 'demo1234')
 
     expect(await screen.findByText('Painel de teste')).toBeInTheDocument()
     expect(localStorage.getItem('accessToken')).toBe('access-1')
@@ -50,7 +50,7 @@ describe('Login (src/pages/Login.tsx)', () => {
     )
     renderLogin()
 
-    await fillAndSubmit('demo@taskmanager.com', 'senha-errada')
+    await fillAndSubmit('demo@orkest.com.br', 'senha-errada')
 
     expect(await screen.findByText('Email ou senha incorretos.')).toBeInTheDocument()
     expect(localStorage.getItem('accessToken')).toBeNull()

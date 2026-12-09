@@ -1,8 +1,8 @@
 // Dados no formato que a API devolve. Os usuários e papéis seguem o seed (prisma/seed.ts).
 export const API_URL = 'http://api.test'
 
-export const demoUser = { id: 'user-demo', name: 'Conta Demo', email: 'demo@taskmanager.com' }
-export const anaUser = { id: 'user-ana', name: 'Ana Silva', email: 'ana@taskmanager.com' }
+export const demoUser = { id: 'user-demo', name: 'Conta Demo', email: 'demo@orkest.com.br' }
+export const anaUser = { id: 'user-ana', name: 'Ana Silva', email: 'ana@orkest.com.br' }
 
 export const workspaceSummary = {
   id: 'ws-1',

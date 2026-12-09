@@ -15,7 +15,14 @@ export function Login() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
-  // Login real pela API. Os botões da demo usam o mesmo caminho do formulário.
+  // Os botões da demo só preenchem os campos. Nenhuma requisição é feita até o envio do formulário.
+  function fillDemoAccount(emailToFill: string) {
+    setError('')
+    setEmail(emailToFill)
+    setPassword(DEMO_PASSWORD)
+  }
+
+  // Login real pela API, pelo formulário.
   async function signIn(emailToUse: string, passwordToUse: string) {
     setError('')
     setLoading(true)
@@ -129,7 +136,7 @@ export function Login() {
                   key={account.email}
                   type="button"
                   disabled={loading}
-                  onClick={() => signIn(account.email, DEMO_PASSWORD)}
+                  onClick={() => fillDemoAccount(account.email)}
                   className="w-full py-2.5 rounded-xl text-sm"
                   style={{ background: '#0f0f14', border: '0.5px solid #2a2a45', color: '#c8c8e8' }}
                 >
