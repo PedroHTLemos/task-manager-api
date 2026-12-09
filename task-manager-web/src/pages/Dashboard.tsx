@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { DragDropContext } from '@hello-pangea/dnd'
 import type { DropResult } from '@hello-pangea/dnd'
-import { useAuth } from '../contexts/AuthContext'
+import { useAuth } from '../contexts/useAuth'
 import { useWorkspaces, useWorkspace } from '../hooks/useWorkspaces'
 import { useTasks, useCreateTask, useUpdateTask, useDeleteTask } from '../hooks/useTasks'
 import { KanbanColumn } from '../components/KanbanColumn'
@@ -9,6 +9,8 @@ import { NewTaskModal } from '../components/NewTaskModal'
 import { Logo } from '../components/Logo'
 import { SkeletonColumn } from '../components/SkeletonCard'
 import { EmptyWorkspace } from '../components/EmptyWorkspace'
+import { getDragUpdate } from '../utils/dragUpdate'
+import type { Task, Workspace } from '../types/api'
 
 const COLUMNS = [
   { id: 'TODO', title: 'A fazer', color: '#4a4a6a' },
@@ -39,20 +41,18 @@ export function Dashboard() {
   const canDelete = myRole === 'ADMIN'
 
   function handleDragEnd(result: DropResult) {
-    if (!result.destination) return
-    const { draggableId, destination } = result
-    const newStatus = destination.droppableId
-    const task = tasks?.find((t: any) => t.id === draggableId)
-    if (!task || task.status === newStatus) return
+    const task = tasks?.find((t: Task) => t.id === result.draggableId)
+    const update = getDragUpdate(result.source, result.destination, task)
+    if (!update) return
     setActionError('')
-    updateTask.mutate({ taskId: draggableId, status: newStatus })
+    updateTask.mutate(update)
   }
 
   function getTasksByStatus(status: string) {
-    return tasks?.filter((t: any) => t.status === status) ?? []
+    return tasks?.filter((t: Task) => t.status === status) ?? []
   }
 
-  const currentWorkspace = workspaces?.find((w: any) => w.id === workspaceId)
+  const currentWorkspace = workspaces?.find((w: Workspace) => w.id === workspaceId)
 
   return (
     <div className="min-h-screen" style={{ background: '#0f0f14' }}>
@@ -74,7 +74,7 @@ export function Dashboard() {
                 width: 'auto',
               }}
             >
-              {workspaces.map((w: any) => (
+              {workspaces.map((w: Workspace) => (
                 <option key={w.id} value={w.id}>{w.name}</option>
               ))}
             </select>
