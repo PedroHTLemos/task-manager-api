@@ -60,6 +60,7 @@ Projeto de portfólio, executado localmente. Não há deploy público.
 - [Testes](#testes)
 - [CI](#ci)
 - [Próximos passos](#próximos-passos)
+- [Licença](#licença)
 
 ## Arquitetura
 
@@ -550,3 +551,7 @@ Estas ainda não foram feitas:
 - Testes do front-end, para trocar os experimentos manuais das decisões 6 e 7 por testes automatizados.
 - Tokens fora do `localStorage`, por exemplo em cookie httpOnly.
 - Deploy da API e do front.
+
+## Licença
+
+Distribuído sob a licença MIT. Veja [LICENSE](LICENSE).
