@@ -4,7 +4,9 @@
 
 Gerenciador de tarefas por equipe. Organiza o trabalho em workspaces, com papéis de ADMIN e MEMBER, e um quadro Kanban para acompanhar as tarefas. Feito para times pequenos que precisam controlar quem pode criar, editar e excluir tarefas.
 
-Projeto de portfólio, executado localmente. Não há deploy público.
+**Demo:** https://orkest-demo.vercel.app · **API:** https://orkest-api.vercel.app
+
+Na tela de login da demo, clique em **Preencher como ADMIN** ou **Preencher como MEMBER** e depois em **Entrar**. A senha é `demo1234`. Os dados são reiniciados todos os dias às 03:00 (horário de Brasília).
 
 ![Kanban do Orkest](docs/prints/02-kanban.png)
 
@@ -12,33 +14,39 @@ Projeto de portfólio, executado localmente. Não há deploy público.
 
 ## Destaques
 
-- **65 testes de integração contra PostgreSQL 16 real**, sem mocks do Prisma, rodando no CI com Node 20 e 22 ([Testes](#testes)).
-- **4 bugs reais encontrados pelos testes e corrigidos** ([Bugs encontrados pelos testes](#bugs-encontrados-pelos-testes)).
-- **Rotação de refresh token.** Cada refresh invalida o token usado ([decisão 1](#1-rotação-de-refresh-token)).
-- **Permissão por workspace.** Usuário autenticado que não é membro recebe 403 ([decisão 2](#2-pertencimento-ao-workspace-no-middleware)).
-- **Guarda na suíte.** Os testes se recusam a rodar se o banco não terminar em `_test` ([decisão 4](#4-testes-de-integração-com-postgres-real)).
+- **Demo pública em produção.** Front e API na Vercel, banco no Neon, com reset diário dos dados. Os botões da tela de login preenchem as contas de ADMIN e MEMBER ([Demonstração](#demonstração)).
+- **113 testes de integração da API contra PostgreSQL 16 real**, sem mock do Prisma, e **41 testes do front** com Vitest e Testing Library. Os dois rodam no CI em Node 20 e 22 ([Testes](#testes)).
+- **5 bugs reais encontrados pelos testes e corrigidos** ([Bugs encontrados pelos testes](#bugs-encontrados-pelos-testes)).
+- **Permissão por workspace e rotação de refresh token.** Quem não é membro recebe 403, e cada refresh invalida o token usado ([decisão 1](#1-rotação-de-refresh-token), [decisão 2](#2-pertencimento-ao-workspace-no-middleware)).
+- **API preparada para ficar pública.** CORS por lista de origens, validação zod no registro, na criação de workspace, no convite de membro e nas tarefas, rate limit no login, cadastro fechado por variável e erros sem stack trace ([decisões 9 a 13](#9-cors-por-lista-de-origens-sem-credentials)).
+- **Reset da demo com trava.** O seed só roda em banco cujo nome termina em `_demo` ([decisão 15](#15-reset-diário-com-trava-no-nome-do-banco)).
 
 ## Stack
+
+Versões lidas dos `package-lock.json` instalados.
 
 | Categoria | Tecnologia e versão |
 |---|---|
 | Back-end: linguagem | TypeScript 6.0.3 |
 | Back-end: framework HTTP | Express 5.2.1 |
-| Back-end: ORM | Prisma 7.7.0, com `@prisma/adapter-pg` 7.7.0 |
-| Back-end: banco de dados | PostgreSQL 16 |
+| Back-end: ORM | Prisma 7.10.1 (CLI), `@prisma/client` 7.7.0, `@prisma/adapter-pg` 7.7.0 e `pg` 8.20.0 |
+| Back-end: banco de dados | PostgreSQL 16 (Neon em produção, Docker nos testes) |
 | Back-end: autenticação | jsonwebtoken 9.0.3 (JWT) e bcryptjs 3.0.3 |
 | Back-end: validação | zod 4.6.7 |
+| Back-end: segurança | express-rate-limit 8.7.5 e cors 2.8.6 |
 | Back-end: execução | tsx 4.21.0 (`npm run dev`) e ts-node 10.9.2 (`npm start`) |
 | Back-end: testes | Jest 30.5.2, ts-jest 29.4.15 e Supertest 7.3.2 |
 | Front-end: linguagem | TypeScript 6.0.3 |
 | Front-end: biblioteca de interface | React 19.2.5 |
-| Front-end: build | Vite 8.0.8 |
+| Front-end: build | Vite 8.4.2 |
 | Front-end: estilo | Tailwind CSS 4.2.3 |
 | Front-end: dados e cache | TanStack Query 5.99.0 |
-| Front-end: HTTP | Axios 1.15.0 |
-| Front-end: rotas | React Router DOM 7.14.1 |
+| Front-end: HTTP | Axios 1.22.0 |
+| Front-end: rotas | React Router DOM 7.18.7 |
 | Front-end: drag and drop | @hello-pangea/dnd 18.0.1 |
 | Front-end: lint | ESLint 9.39.4 |
+| Front-end: testes | Vitest 4.1.12, jsdom 27.4.0, MSW 2.15.0, Testing Library (React 16.3.3, user-event 14.6.14, jest-dom 6.9.1, dom 10.4.2) |
+| Hospedagem | Vercel (API e front, em dois projetos), Neon (PostgreSQL) e GitHub Actions (CI e reset diário) |
 
 ## Sumário
 
@@ -55,9 +63,15 @@ Projeto de portfólio, executado localmente. Não há deploy público.
 - [Decisões técnicas](#decisões-técnicas)
 - [Limitações conhecidas](#limitações-conhecidas)
 - [Demonstração](#demonstração)
+  - [Exemplos reais de API](#exemplos-reais-de-api)
 - [Como rodar](#como-rodar)
 - [Configuração](#configuração)
+- [Deploy](#deploy)
 - [Testes](#testes)
+  - [Como executar](#como-executar)
+  - [Contagem por arquivo](#contagem-por-arquivo)
+  - [Resultado da última execução](#resultado-da-última-execução)
+  - [Bugs encontrados pelos testes](#bugs-encontrados-pelos-testes)
 - [CI](#ci)
 - [Próximos passos](#próximos-passos)
 - [Licença](#licença)
@@ -78,7 +92,7 @@ flowchart LR
     Prisma --> PG[("PostgreSQL")]
 ```
 
-As rotas `/auth/register`, `/auth/login`, `/auth/refresh` e `/auth/logout` não passam pelo middleware de autenticação. As rotas de `/workspaces/:workspaceId` passam por `requireMember` ou `requireRole`, que consulta a tabela `members` a cada requisição.
+As rotas `/auth/register`, `/auth/login`, `/auth/refresh` e `/auth/logout` não passam pelo middleware de autenticação. `/auth/login` e `/auth/register` passam pelo limite de tentativas ([decisão 11](#11-rate-limit-e-confiança-no-proxy)). As rotas de `/workspaces/:workspaceId` passam por `requireMember` ou `requireRole`, que consulta a tabela `members` a cada requisição.
 
 ### Modelo de dados
 
@@ -176,33 +190,43 @@ Se o `localStorage` não tiver refresh token, o interceptor limpa o armazenament
 ```
 task-manager-api/
 ├── src/                           Backend
-│   ├── app.ts                     App Express, CORS e rotas (exportado para os testes)
-│   ├── server.ts                  Sobe o app na porta PORT
+│   ├── app.ts                     App Express: CORS, limite de corpo, rotas e handlers de erro (exportado para os testes e para a Vercel)
+│   ├── server.ts                  Sobe o app na porta PORT (usado em desenvolvimento e em `npm start`)
+│   ├── config/settings.ts         Lê CORS_ORIGINS, REGISTRATION_ENABLED e TRUST_PROXY do ambiente
 │   ├── controllers/               Lógica de cada rota
-│   ├── middlewares/               Auth (authenticate) + controle de role (requireRole, requireMember)
+│   ├── middlewares/               Auth (authenticate), controle de role (requireRole, requireMember), rate limit e handlers de erro
 │   ├── routes/                    Definição das rotas
 │   ├── services/                  Geração e validação de tokens
-│   ├── validation/                Schemas zod do corpo de criação e edição de tarefa
-│   ├── prisma/                    Cliente Prisma
+│   ├── validation/                Schemas zod: auth, workspace, membros e tarefas
+│   ├── prisma/                    Cliente Prisma (pool pg, máximo de 5 conexões)
 │   └── types/                     Tipos das variáveis de ambiente
 ├── prisma/
 │   ├── schema.prisma              Modelos do banco
 │   ├── migrations/                Histórico de migrations
-│   └── seed.ts                    Dados de demonstração
+│   └── seed.ts                    Dados de demonstração (apaga as contas da demo antes de recriá-las)
+├── scripts/
+│   └── check-demo-db.mjs          Trava do reset: recusa qualquer banco cujo nome não termine em _demo
 ├── tests/                         Testes de integração (Jest + Supertest)
 │   ├── setup/                     Migrations, variáveis de teste e limpeza das tabelas
 │   └── helpers/                   Criação de usuários, workspaces e tarefas
 ├── docs/prints/                   Capturas usadas neste README
 ├── docker-compose.test.yml        Postgres 16 da suíte de testes
-├── .github/workflows/tests.yml    CI
+├── prisma.config.ts               URL do CLI do Prisma (DIRECT_URL, com fallback para DATABASE_URL)
+├── .vercelignore                  Arquivos que não sobem no build da API
+├── .github/workflows/tests.yml    CI: testes da API e do front
+├── .github/workflows/reset-demo.yml Reset diário da demo
 └── task-manager-web/              Frontend
+    ├── vercel.json                Reescreve todas as rotas para index.html (React Router)
     └── src/
         ├── api/                   Configuração do axios (fila de refresh) e helper de erro
-        ├── components/            Componentes reutilizáveis
+        ├── components/            Cartões, colunas, diálogo de nova tarefa e estados de carregamento e vazio
+        ├── config/                Variáveis do front (env.ts) e contas da demo (demo.ts)
         ├── contexts/              AuthContext
         ├── hooks/                 useTasks, useWorkspaces
         ├── pages/                 Login, Register, Dashboard
-        └── routes/                PrivateRoute
+        ├── routes/                PrivateRoute
+        ├── test/                  Setup dos testes do front, fixtures e servidor MSW
+        └── utils/                 Cálculo da atualização do drag and drop
 ```
 
 ## Funcionalidades
@@ -210,10 +234,14 @@ task-manager-api/
 **Autenticação**
 - Autenticação com JWT (access token de 15 min + refresh token de 7 dias, com rotação a cada renovação)
 - Registro e login com hash de senha via bcrypt
+- Senha com no mínimo 6 caracteres no cadastro
+- Login e cadastro com limite de tentativas com erro: 10 em 15 min por instância, configurável ([decisão 11](#11-rate-limit-e-confiança-no-proxy))
+- Cadastro pode ser fechado por variável. Na demo ele está fechado ([decisão 13](#13-cadastro-fechado-por-variável))
 
 **Workspaces e membros**
 - Criação de workspaces, na interface e na API, e adição de membros por email (o usuário precisa já estar cadastrado; a adição de membros existe só na API)
 - Controle de permissões por role (ADMIN / MEMBER)
+- O convite aceita o role `ADMIN` ou `MEMBER` e, se omitido, adiciona como `MEMBER`
 
 **Tarefas**
 - Board Kanban com drag and drop entre colunas. Soltar uma tarefa em outra coluna envia um `PATCH` com o novo status
@@ -224,6 +252,7 @@ task-manager-api/
 
 **Front-end**
 - Telas de login, cadastro e painel (Dashboard)
+- Modo demo (`VITE_DEMO_MODE=true`): botões que preenchem as contas de ADMIN e MEMBER, e um aviso de que os dados são reiniciados
 - Estado vazio e skeleton loading na interface
 
 ## Endpoints
@@ -234,7 +263,7 @@ Todas as rotas, exceto `/auth/register`, `/auth/login`, `/auth/refresh` e `/auth
 
 | Método | Rota | Descrição |
 |--------|------|-----------|
-| POST | `/auth/register` | Cadastro de usuário; retorna usuário e tokens |
+| POST | `/auth/register` | Cadastro de usuário; retorna usuário e tokens. Responde 403 quando `REGISTRATION_ENABLED=false` |
 | POST | `/auth/login` | Login; retorna usuário e tokens |
 | POST | `/auth/refresh` | Gera novo access token e novo refresh token; o refresh token usado é invalidado |
 | POST | `/auth/logout` | Remove o refresh token informado |
@@ -255,7 +284,7 @@ Todas as rotas, exceto `/auth/register`, `/auth/login`, `/auth/refresh` e `/auth
 | Método | Rota | Descrição | Permissão |
 |--------|------|-----------|-----------|
 | GET | `/workspaces/:workspaceId/members` | Lista os membros | Membro do workspace |
-| POST | `/workspaces/:workspaceId/members` | Adiciona um usuário já cadastrado pelo email, com role `MEMBER` ou `ADMIN` | ADMIN |
+| POST | `/workspaces/:workspaceId/members` | Adiciona um usuário já cadastrado pelo email, com role `MEMBER` (padrão) ou `ADMIN` | ADMIN |
 | PATCH | `/workspaces/:workspaceId/members/:memberId/role` | Altera o role de um membro | ADMIN |
 | DELETE | `/workspaces/:workspaceId/members/:memberId` | Remove um membro | ADMIN |
 
@@ -268,6 +297,19 @@ Todas as rotas, exceto `/auth/register`, `/auth/login`, `/auth/refresh` e `/auth
 | POST | `/workspaces/:workspaceId/tasks` | Cria tarefa | Membro do workspace |
 | PATCH | `/workspaces/:workspaceId/tasks/:taskId` | Atualiza tarefa | Membro; ADMIN, ou MEMBER somente se for o responsável |
 | DELETE | `/workspaces/:workspaceId/tasks/:taskId` | Remove tarefa | ADMIN |
+
+**Erros**
+
+Todas as respostas de erro são JSON, no formato `{ "error": "mensagem" }`. Nenhuma inclui stack trace.
+
+| Código | Quando |
+|--------|--------|
+| 400 | Campo obrigatório ausente ou de tipo errado, JSON malformado, status ou role fora da lista aceita, responsável que não é membro do workspace |
+| 403 | Sem permissão para a ação, não membro do workspace, ou cadastro desativado (`REGISTRATION_ENABLED=false`) |
+| 404 | Rota inexistente, ou recurso que não existe no workspace informado |
+| 413 | Corpo da requisição acima de 10 kB |
+| 429 | Mais de 10 tentativas com erro em login ou cadastro, dentro de 15 min, por instância |
+| 500 | Erro inesperado. A resposta é genérica e o erro é registrado no servidor |
 
 **Papéis**
 - Todas as rotas de `/workspaces/:workspaceId` exigem ser membro daquele workspace. Quem não é membro recebe `403`, mesmo estando autenticado.
@@ -303,11 +345,11 @@ Cada decisão segue o mesmo formato: problema, decisão, alternativa descartada 
 - **Problema:** um mock do Prisma aceita qualquer resposta e não executa SQL. Ele não pega erros de banco, como os do `assigneeId` inválido (ver [Bugs encontrados pelos testes](#bugs-encontrados-pelos-testes)).
 - **Decisão:**
   - [tests/setup/global-setup.js](tests/setup/global-setup.js) roda `npx prisma migrate deploy` uma vez, antes da suíte.
-  - [tests/setup/load-test-env.js](tests/setup/load-test-env.js) carrega [.env.test](.env.test) e recusa o banco cujo nome não termina em `_test`. A suíte faz `TRUNCATE` nas tabelas, então rodar contra o banco de desenvolvimento apagaria dados.
+  - [tests/setup/load-test-env.js](tests/setup/load-test-env.js) carrega [.env.test](.env.test) e recusa o banco cujo nome não termina em `_test`. A suíte faz `TRUNCATE` nas tabelas, então rodar contra o banco de desenvolvimento apagaria dados. O mesmo carregador faz `DIRECT_URL` igual a `DATABASE_URL`, para que o CLI do Prisma nunca migre outro banco.
   - [tests/setup/after-env.ts](tests/setup/after-env.ts) executa `TRUNCATE ... RESTART IDENTITY CASCADE` em `users`, `workspaces`, `members`, `tasks` e `refresh_tokens` antes de cada teste.
   - `npm test` roda com `--runInBand`, porque os arquivos compartilham o mesmo banco.
   - [docker-compose.test.yml](docker-compose.test.yml) usa `tmpfs`, então os dados somem ao derrubar o container.
-- **Como foi verificado:** a guarda foi testada em uma cópia descartável do projeto, com `DATABASE_URL` apontando para `orkest_demo`. O `npm test` parou na `globalSetup` com a mensagem `Recusado: DATABASE_URL aponta para "orkest_demo". A suíte só roda em bancos cujo nome termina com "_test".`. Com o banco correto, os 65 testes passam (ver [Testes](#testes)).
+- **Como foi verificado:** a guarda foi testada em uma cópia descartável do projeto, com `.env.test` apontando para um banco chamado `orkest_dev_guarda`, que não termina em `_test`. O `npm test` parou na `globalSetup` com a mensagem `Recusado: DATABASE_URL aponta para "orkest_dev_guarda". A suíte só roda em bancos cujo nome termina com "_test".`. Com o banco de teste, a suíte passa (ver [Testes](#testes)).
 
 ### 5. Validação de assigneeId compartilhada entre criação e edição
 
@@ -319,13 +361,13 @@ Cada decisão segue o mesmo formato: problema, decisão, alternativa descartada 
 
 - **Problema:** o `AuthProvider` chama `/auth/me` e o dashboard chama `/workspaces` ao mesmo tempo. Com o access token expirado, as duas requisições recebem 401 e, sem coordenação, as duas enviam `POST /auth/refresh` com o mesmo refresh token. A primeira renova a sessão e a segunda recebe 401. O interceptor limpava o `localStorage` e mandava o usuário para `/login`.
 - **Decisão:** `renewSession()`, em [task-manager-web/src/api/axios.ts](task-manager-web/src/api/axios.ts), guarda a Promise da renovação em andamento. Respostas 401 que chegam nesse intervalo esperam a mesma Promise. Quando ela resolve, os tokens novos já estão no `localStorage` e a requisição é repetida com o access token novo. Se a requisição saiu com um token que já foi substituído, ela é repetida com o token atual, sem novo refresh.
-- **Como foi verificado:** o front não tem suíte de testes, e montar uma só para isso não compensava. O cenário foi reproduzido em um navegador (Playwright, fora do repositório): uma sessão com access token expirado e refresh token válido, aberta em `/dashboard`. Antes da correção, em 3 de 3 execuções apareceram duas respostas de refresh (200 e 401) e o redirecionamento para `/login`. Depois, em 3 de 3 execuções, houve uma única resposta de refresh (200), e o quadro carregou.
+- **Como foi verificado:** em [task-manager-web/src/api/axios.test.ts](task-manager-web/src/api/axios.test.ts): `duas requisições simultâneas com 401 geram um único refresh e as duas terminam com o token novo` e `requisição que saiu com um token já substituído é repetida com o token atual, sem novo refresh`. O teste de `401 em /auth/login` do mesmo arquivo cobre o bug descrito em [Bugs encontrados pelos testes](#bugs-encontrados-pelos-testes).
 
 ### 7. Exclusão só para ADMIN e erros visíveis
 
 - **Problema:** o botão × de exclusão aparecia para todos os usuários, inclusive MEMBER. A API respondia 403, mas a interface não mostrava nada, porque as mutações de tarefa não tinham `onError`.
 - **Decisão:** o role vem de `GET /workspaces/:workspaceId`, que já devolve os membros com o role. `Dashboard.tsx` passa `onDelete` para o quadro só quando o usuário é ADMIN. Sem a prop, o cartão não renderiza o ×. Os hooks `useCreateTask`, `useUpdateTask` e `useDeleteTask` recebem um callback e o chamam no `onError` com a mensagem da API, extraída por `getErrorMessage` em [task-manager-web/src/api/errors.ts](task-manager-web/src/api/errors.ts). A mensagem aparece em uma faixa fixa no canto da tela, que pode ser fechada. Na edição, o `onError` também recarrega o quadro.
-- **Como foi verificado:** também por experimento em navegador, sem suíte de front. Com ADMIN, o quadro tem 8 botões ×. Com MEMBER (Ana Silva), tem 0. MEMBER arrastando uma tarefa de outro responsável viu a faixa com `Você só pode editar tarefas atribuídas a você.`, e o cartão continuou na coluna original.
+- **Como foi verificado:** em [task-manager-web/src/pages/Dashboard.test.tsx](task-manager-web/src/pages/Dashboard.test.tsx): `ADMIN vê o botão × de exclusão em cada cartão`, `MEMBER não vê nenhum botão × no quadro` e `mostra o texto de erro da API e a faixa pode ser fechada`. Em [task-manager-web/src/hooks/useTasks.test.tsx](task-manager-web/src/hooks/useTasks.test.tsx): `a edição com 403 envia a mensagem da API ao onError e recarrega o quadro`. A faixa aparece também nas capturas da [Demonstração](#demonstração).
 
 ### 8. Validação do corpo de tarefas com zod
 
@@ -333,101 +375,163 @@ Cada decisão segue o mesmo formato: problema, decisão, alternativa descartada 
 - **Decisão:** [src/validation/task.schema.ts](src/validation/task.schema.ts) define `createTaskBody` e `updateTaskBody` com zod 4. O controller usa `safeParse` e responde 400 com a mensagem do primeiro erro. Ausência de campo e tipo errado têm mensagens diferentes. Na edição, a validação roda depois da checagem de membro e de role, como antes. Uma mudança de comportamento: `status: ""` era ignorado e agora responde 400.
 - **Como foi verificado:** `retorna 400 quando title não é texto`, `PATCH com status de tipo errado retorna 400 e não altera a tarefa` e `PATCH com assigneeId de tipo errado retorna 400 e não altera a tarefa`, em [tests/tasks.test.ts](tests/tasks.test.ts). Os testes já existentes de título ausente e de status inválido continuam passando.
 
+### 9. CORS por lista de origens, sem credentials
+
+- **Problema:** a API ficou pública na Vercel. Sem restrição, qualquer site poderia chamá-la a partir de um navegador.
+- **Decisão:** `cors({ origin: parseCorsOrigins(CORS_ORIGINS) })`, em [src/app.ts](src/app.ts). A variável é uma lista de origens exatas separadas por vírgula. Sem ela, valem as origens de desenvolvimento (`localhost:5173` e `localhost:5174`). A resposta não libera `credentials`, porque os tokens vão no header `Authorization` e não em cookie.
+- **Alternativa descartada:** a regra anterior, que aceitava qualquer subdomínio `*.vercel.app`. Com ela, qualquer projeto na Vercel poderia chamar a API.
+- **Como foi verificado:** em [tests/cors.test.ts](tests/cors.test.ts): `origem permitida recebe Access-Control-Allow-Origin`, `origem não listada não recebe Access-Control-Allow-Origin, mesmo sendo *.vercel.app`, `a resposta não libera credenciais, porque os tokens vão no header Authorization`, `sem a variável usa as origens de desenvolvimento` e `lê a lista separada por vírgula, sem espaços nas pontas`.
+
+### 10. Validação zod nas rotas restantes
+
+- **Problema:** o registro, a criação de workspace e o convite de membro passavam o corpo direto para o banco. Um tipo errado, como `{"name": 123}`, respondia 500.
+- **Decisão:** schemas em [src/validation/auth.schema.ts](src/validation/auth.schema.ts), [src/validation/workspace.schema.ts](src/validation/workspace.schema.ts) e [src/validation/member.schema.ts](src/validation/member.schema.ts), com o helper `requiredText` de [src/validation/common.ts](src/validation/common.ts). Campo ausente e campo de tipo errado têm mensagens diferentes, no mesmo formato das tarefas (400 com a primeira mensagem). A senha do cadastro tem no mínimo 6 caracteres. O role do convite é `z.enum(['ADMIN', 'MEMBER']).optional()`, e a validação roda antes da busca no banco.
+- **Como foi verificado:** em [tests/validation.test.ts](tests/validation.test.ts): `senha com menos de 6 caracteres retorna 400 com mensagem própria`, `name de tipo errado retorna 400 (antes respondia 500)`, `email de tipo errado retorna 400 (antes respondia 500)`, `campo ausente retorna 400 com mensagem de ausência`, `a validação roda antes da busca no banco e não cria membro`, `role inválido retorna 400 com a lista de valores aceitos` e `role ausente cria o membro como MEMBER, como antes`.
+
+### 11. Rate limit e confiança no proxy
+
+- **Problema:** sem limite, `/auth/login` aceitava tentativas de senha sem freio. Atrás do proxy da Vercel, o IP visto pela API seria sempre o do proxy, então um limite por IP bloquearia todo mundo ou não bloquearia ninguém.
+- **Decisão:** `express-rate-limit` em `/auth/login` e `/auth/register`, em [src/middlewares/rateLimit.middleware.ts](src/middlewares/rateLimit.middleware.ts). A janela é de 15 min e o limite é de 10 tentativas, configuráveis por `AUTH_RATE_LIMIT_WINDOW_MS` e `AUTH_RATE_LIMIT_MAX`. Com `skipSuccessfulRequests: true`, só respostas com erro contam, então um login válido não gasta o limite. O IP do cliente só é lido do `X-Forwarded-For` quando `TRUST_PROXY` é um inteiro positivo, que indica quantos proxies estão na frente da API. Sem a variável, vale `false` e o header é ignorado. Na Vercel, o valor é `1`. Um valor inválido também vira `false`. O contador fica em memória, por instância, e não há store compartilhado: essa é uma limitação aceita e registrada em [Limitações conhecidas](#limitações-conhecidas).
+- **Como foi verificado:** em [tests/rateLimit.test.ts](tests/rateLimit.test.ts): `na terceira tentativa de login dentro da janela responde 429`, `o cadastro compartilha o mesmo limite do login`, `o limite não bloqueia as rotas que não são de login ou cadastro` e `logins com sucesso não contam: três seguidos passam, e depois as falhas chegam a 429`. Em [tests/settings.test.ts](tests/settings.test.ts), `parseTrustProxy`: sem a variável, `"1"`, outro inteiro positivo, `"false"` e valor inválido.
+
+### 12. Handler de erro central e limite de corpo
+
+- **Problema:** erros do próprio Express saíam sem o formato da API. Corpo malformado e corpo grande não tinham resposta própria, e um erro inesperado podia expor detalhes internos.
+- **Decisão:** `express.json({ limit: '10kb' })` em [src/app.ts](src/app.ts), e o handler central em [src/middlewares/error.middleware.ts](src/middlewares/error.middleware.ts). JSON malformado responde 400, corpo acima do limite responde 413, rota inexistente responde 404 em JSON e qualquer outro erro responde 500 genérico, registrado no servidor e sem stack na resposta. `app.disable('x-powered-by')` remove o cabeçalho que anunciaria o Express.
+- **Como foi verificado:** em [tests/errors.test.ts](tests/errors.test.ts): `corpo acima do limite de 10kb retorna 413`, `JSON malformado retorna 400 em JSON, sem stack trace`, `rota inexistente retorna 404 em JSON`, `erro inesperado vira 500 genérico, sem stack, e é logado no servidor` e `erro async rejeitado chega ao handler central como 500`. Em [tests/headers.test.ts](tests/headers.test.ts): `não envia X-Powered-By, para não anunciar a stack` e a versão para respostas de erro.
+
+### 13. Cadastro fechado por variável
+
+- **Problema:** a demo pública não pode aceitar cadastros de qualquer pessoa. Esconder o formulário só no front não bastaria, porque a API continuaria aceitando `POST /auth/register`.
+- **Decisão:** com `REGISTRATION_ENABLED=false`, a API responde 403 em `POST /auth/register` e não cria usuário. Só o valor `false` desliga o cadastro; sem a variável, ele fica ligado. No front, `VITE_REGISTRATION_ENABLED=false` esconde o link "Cadastre-se" e faz a rota `/register` redirecionar para `/login`.
+- **Como foi verificado:** em [tests/registration.test.ts](tests/registration.test.ts): `com REGISTRATION_ENABLED=false, POST /auth/register responde 403 com mensagem clara`, `com REGISTRATION_ENABLED=false, nenhum usuário é criado`, `sem a variável, o cadastro fica ligado` e `com REGISTRATION_ENABLED=true, o cadastro funciona`. No front, em [task-manager-web/src/pages/Login.demo.test.tsx](task-manager-web/src/pages/Login.demo.test.tsx) (`esconde o link Cadastre-se`) e [task-manager-web/src/App.test.tsx](task-manager-web/src/App.test.tsx) (`com VITE_REGISTRATION_ENABLED=false, /register redireciona para /login`).
+
+### 14. Conexões pooled e direta no Neon
+
+- **Problema:** o Neon oferece uma URL com pooler para as conexões do runtime e uma conexão direta. O CLI do Prisma (migrate e seed) é feito para a conexão direta. Além disso, o CLI recusa a URL com `channel_binding=require` quando o servidor não usa channel binding, enquanto o `pg` ignora esse parâmetro.
+- **Decisão:**
+  - `DATABASE_URL` com a URL pooled (host com `-pooler`) é usada pela API em runtime, pelo pool de `pg` em [src/prisma/client.ts](src/prisma/client.ts), com máximo de 5 conexões.
+  - `DIRECT_URL` é usada pelo CLI. [prisma.config.ts](prisma.config.ts) usa `DIRECT_URL ?? DATABASE_URL`, e o seed usa a mesma regra.
+  - As duas URLs do Neon vão sem `channel_binding=require`, para que o CLI funcione.
+  - As migrations rodam à mão, fora do build (ver [Deploy](#deploy)).
+- **Alternativa descartada:** `@prisma/adapter-neon`, reservado como plano B. Não foi necessário, porque o `@prisma/adapter-pg` funciona com o pooler em produção.
+- **Como foi verificado:** o comportamento do CLI com `channel_binding=require` foi testado em um PostgreSQL 16 local, sem channel binding: o CLI recusou a URL e o `pg` aceitou a URL sem o parâmetro. A suíte usa `DIRECT_URL` igual a `DATABASE_URL` (ver [decisão 4](#4-testes-de-integração-com-postgres-real)). As respostas de [Exemplos reais de API](#exemplos-reais-de-api) vêm da API de produção, que lê o banco pela URL pooled.
+
+### 15. Reset diário com trava no nome do banco
+
+- **Problema:** o seed apaga dados antes de recriá-los. Um segredo apontando para o banco errado faria o reset apagar dados de outro banco.
+- **Decisão:** [scripts/check-demo-db.mjs](scripts/check-demo-db.mjs) roda antes de qualquer uso da URL no workflow [reset-demo.yml](.github/workflows/reset-demo.yml). Ela exige o protocolo `postgresql` ou `postgres` e um nome de banco que termine em `_demo`, e nunca imprime a URL. O workflow roda todo dia às 06:00 UTC (03:00 em Brasília) e pode ser disparado à mão. Ele tem `permissions: contents: read`, e um `concurrency` com o grupo `reset-demo` que não cancela uma execução em andamento. A lista de emails do seed inclui também os antigos (`@taskmanager.com`), porque a demo tinha essas contas antes da troca de domínio. Sem isso, o reset deixaria as contas antigas ativas.
+- **Como foi verificado:** em [tests/demo-guard.test.ts](tests/demo-guard.test.ts): `aceita um banco cujo nome termina em _demo`, `recusa quando a variável não existe`, `recusa uma URL que não é válida`, `recusa outro protocolo, mesmo com nome _demo` e `a mensagem de recusa não mostra a senha`. Além dos testes, o seed foi rodado duas vezes seguidas em um PostgreSQL 16 local, depois de usuários da versão anterior terem sido criados. Restaram só as três contas `@orkest.com.br`.
+
 ## Limitações conhecidas
+
 - **Tokens no `localStorage`.** `accessToken` e `refreshToken` ficam no `localStorage` ([task-manager-web/src/api/axios.ts](task-manager-web/src/api/axios.ts) e [task-manager-web/src/contexts/AuthContext.tsx](task-manager-web/src/contexts/AuthContext.tsx)). Qualquer script que rode na página pode lê-los.
-- **Sem limite de tentativas de login.** Não há pacote de rate limit em `package.json` nem middleware de limite em [src/app.ts](src/app.ts).
 - **Logout não revoga o access token.** `POST /auth/logout` apaga só o refresh token. O access token continua válido até expirar, em até 15 min.
-- **Validação por schema só nas tarefas.** Os corpos de `POST /auth/register`, `POST /workspaces` e `POST /workspaces/:workspaceId/members` não passam por schema. Tipo errado nesses campos responde 500: `{"name": 123}` em `POST /workspaces` e `{"email": 123}` em `POST /workspaces/:workspaceId/members` retornaram HTTP 500, e o mesmo ocorre com `{"name": 123}` em `POST /auth/register`.
+- **Rate limit em memória, por instância.** O contador de tentativas não é compartilhado entre instâncias da Vercel. Com várias instâncias ativas, o limite efetivo é maior que 10 por 15 min.
+- **Cold start do Neon.** No plano gratuito, o banco entra em suspensão sem uso. A primeira requisição depois de um período parado demora mais.
+- **Reset da demo depende do GitHub.** O GitHub desativa workflows agendados em repositório público depois de 60 dias sem atividade. Enquanto o repositório tiver commits, o reset roda normalmente.
+- **Credenciais da demo são públicas, de propósito.** A senha `demo1234` aparece neste README e na tela de login. A demo não guarda dados reais.
+- **Validação incompleta em duas rotas.** `PUT /workspaces/:workspaceId` só checa se `name` foi enviado, sem zod, e `PATCH` de role checa o valor por lista. Tipo errado nesses campos não foi testado.
 - **Listagem de tarefas sem paginação.** `GET /workspaces/:workspaceId/tasks` devolve todas as tarefas do workspace.
 - **Front sem seletor de responsável e sem tela de membros.** A atribuição de responsável e a adição de membros existem só na API.
 - **Convite sem email.** Só é possível adicionar um usuário já cadastrado. `POST /workspaces/:workspaceId/members` responde 404 para e-mail inexistente. Não há envio de email no código.
-- **Front-end sem testes.** `task-manager-web` não tem script de teste nem arquivo de teste.
-- **Sem deploy.** O CI não tem job de deploy, e o repositório não tem configuração de deploy. O projeto roda localmente.
-- **Sem docker-compose da aplicação.** [docker-compose.test.yml](docker-compose.test.yml) sobe só o Postgres da suíte de testes. A API e o front rodam com Node e um PostgreSQL local.
-- **Origens de CORS fixas no código.** Em [src/app.ts](src/app.ts), as origens são `localhost:5173`, `localhost:5174` e `*.vercel.app`, sem variável de ambiente.
+- **Sem docker-compose da aplicação.** [docker-compose.test.yml](docker-compose.test.yml) sobe só o Postgres da suíte de testes. Para rodar a API e o front localmente, use Node com um PostgreSQL local.
 
 ## Demonstração
 
-Capturas feitas em 1440x900, com a API em `localhost:3333` e o front em `localhost:5173`, usando os dados do seed. Credencial de demonstração: `demo@taskmanager.com` / `demo1234`.
+Capturas feitas em 1440x900, contra a demo em https://orkest-demo.vercel.app, com dados do seed. Como o reset é diário, o quadro pode estar diferente quando você abrir a demo.
 
-**Login.** Tela de entrada.
+**Login.** Os botões da demo preenchem a conta, sem fazer login. O aviso avisa que os dados são reiniciados.
 
 ![Login](docs/prints/01-login.png)
 
-**Kanban.** Visão do ADMIN no workspace "Projeto Portfólio", com tarefas nas três colunas.
+**Kanban (ADMIN).** Visão da Conta Demo, ADMIN do workspace "Projeto Portfólio". O × de exclusão aparece ao passar o cursor sobre o cartão.
 
-![Kanban](docs/prints/02-kanban.png)
+![Kanban como ADMIN](docs/prints/02-kanban.png)
 
 **Nova tarefa.** O diálogo tem título e descrição. Não tem campo de responsável.
 
 ![Nova tarefa](docs/prints/03-nova-tarefa.png)
 
-**MEMBER.** Ana Silva, com role MEMBER, no mesmo quadro. Não há botão de exclusão, porque só ADMIN o vê. Uma requisição de exclusão feita por MEMBER recebe 403 da API (ver exemplos abaixo).
+**MEMBER.** Ana Silva, com role MEMBER, no mesmo quadro. Não há botão de exclusão, porque só ADMIN o vê.
 
 ![Kanban como MEMBER](docs/prints/04-member-kanban.png)
 
+**Faixa de erro.** Ana tentou mover uma tarefa de outro responsável. A API recusou, e a faixa mostra a mensagem. O cartão continua na coluna original.
+
+![Faixa de erro como MEMBER](docs/prints/05-member-erro.png)
+
 ### Exemplos reais de API
 
-Respostas capturadas contra a API em execução local, com o seed. Tokens e listas foram abreviados.
+Respostas capturadas contra a API de produção, em https://orkest-api.vercel.app. Os tokens estão abreviados.
 
-**Login (`POST /auth/login`)**
+**Login de ADMIN (`POST /auth/login`, 200)**
 
 ```bash
-curl -s -X POST http://localhost:3333/auth/login \
+curl -s -X POST https://orkest-api.vercel.app/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"email":"demo@taskmanager.com","password":"demo1234"}'
+  -d '{"email":"demo@orkest.com.br","password":"demo1234"}'
 ```
 
 ```json
 {
-  "user": { "id": "144b1c77-e7b8-433d-906f-b3125f9d1e43", "name": "Conta Demo", "email": "demo@taskmanager.com" },
-  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ...",
-  "refreshToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ..."
+  "user": { "id": "579cf03e-9cf7-49b4-a8fb-25721508ca4d", "name": "Conta Demo", "email": "demo@orkest.com.br" },
+  "accessToken": "eyJhbGciOiJIUzI1NiIs...",
+  "refreshToken": "eyJhbGciOiJIUzI1NiIs..."
 }
 ```
 
 **Criação de tarefa (`POST /workspaces/:workspaceId/tasks`, 201)**
 
 ```bash
-curl -s -X POST http://localhost:3333/workspaces/<workspaceId>/tasks \
+curl -s -X POST https://orkest-api.vercel.app/workspaces/<workspaceId>/tasks \
   -H "Authorization: Bearer <accessToken>" \
   -H "Content-Type: application/json" \
-  -d '{"title":"Revisar README do Orkest","description":"Conferir os números do README","assigneeId":null}'
+  -d '{"title":"Captura de README","description":"Tarefa temporária","assigneeId":null}'
 ```
 
 ```json
 {
-  "id": "a4c24f0b-f8e8-453a-995a-1f1fb9427692",
-  "title": "Revisar README do Orkest",
-  "description": "Conferir os números do README",
+  "id": "6e6fb7b8-4d87-49e7-af19-deeb3d74316e",
+  "title": "Captura de README",
+  "description": "Tarefa temporária",
   "status": "TODO",
-  "workspaceId": "ddee7c38-8d17-45e4-935e-559adf32e491",
+  "workspaceId": "1c007cf5-920b-4dae-8302-e9dcd1a3c5ad",
   "assigneeId": null,
-  "creatorId": "144b1c77-e7b8-433d-906f-b3125f9d1e43",
-  "createdAt": "2026-11-28T00:43:51.809Z",
-  "updatedAt": "2026-11-28T00:43:51.809Z",
+  "creatorId": "579cf03e-9cf7-49b4-a8fb-25721508ca4d",
+  "createdAt": "2026-12-10T00:03:13.696Z",
+  "updatedAt": "2026-12-10T00:03:13.696Z",
   "assignee": null,
-  "creator": { "id": "144b1c77-e7b8-433d-906f-b3125f9d1e43", "name": "Conta Demo", "email": "demo@taskmanager.com" }
+  "creator": { "id": "579cf03e-9cf7-49b4-a8fb-25721508ca4d", "name": "Conta Demo", "email": "demo@orkest.com.br" }
 }
 ```
 
-A tarefa foi criada para a captura e depois removida, para o quadro voltar ao estado do seed.
+A tarefa foi criada para este exemplo e apagada em seguida, com `DELETE` retornando 204.
 
-**Não membro (`GET /workspaces/:workspaceId/tasks`, 403)**
-
-Requisição feita com o token de um usuário autenticado que não pertence ao workspace.
+**MEMBER tentando excluir tarefa (`DELETE /workspaces/:workspaceId/tasks/:taskId`, 403)**
 
 ```bash
-curl -s -w "\nHTTP %{http_code}\n" http://localhost:3333/workspaces/<workspaceId>/tasks \
-  -H "Authorization: Bearer <accessToken de outro usuário>"
+curl -s -w "\nHTTP %{http_code}\n" -X DELETE https://orkest-api.vercel.app/workspaces/<workspaceId>/tasks/<taskId> \
+  -H "Authorization: Bearer <accessToken de Ana>"
 ```
 
 ```json
-{"error":"Você não é membro deste workspace."}
+{"error":"Permissão insuficiente."}
 HTTP 403
 ```
 
-Outro caso verificado: MEMBER tentando excluir uma tarefa (`DELETE /workspaces/:workspaceId/tasks/:taskId`) recebe `{"error":"Permissão insuficiente."}` com HTTP 403.
+**Cadastro com a demo fechada (`POST /auth/register`, 403)**
+
+```bash
+curl -s -w "\nHTTP %{http_code}\n" -X POST https://orkest-api.vercel.app/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Visitante","email":"visitante@orkest.com.br","password":"senha123"}'
+```
+
+```json
+{"error":"Cadastro desativado nesta instância."}
+HTTP 403
+```
 
 ## Como rodar
 
@@ -462,95 +566,175 @@ npm install
 npm run dev
 ```
 
-Acesse `http://localhost:5173`. O front precisa da API rodando. A variável `VITE_API_URL` aponta para a API.
+Acesse `http://localhost:5173`. O front precisa da API rodando. A variável `VITE_API_URL` aponta para a API. Para ver o modo demo localmente, defina `VITE_DEMO_MODE=true` no `.env` do front.
 
 ## Configuração
 
-Variáveis dos dois `.env.example`.
+As variáveis da API ficam no `.env` da raiz (ou nas variáveis do projeto na Vercel). As do front ficam no `.env` de `task-manager-web/`. As variáveis `VITE_*` são lidas no build, então mudar uma delas exige gerar o build de novo.
 
-| Variável | Arquivo | Descrição | Valor no `.env.example` |
-|---|---|---|---|
-| `DATABASE_URL` | `.env` (raiz) | Conexão do Prisma com o PostgreSQL. Usada pela API, pelas migrations e pelo seed | `postgresql://usuario:senha@localhost:5432/orkest` |
-| `JWT_SECRET` | `.env` (raiz) | Segredo que assina o access token (HS256). Trocar o valor de exemplo | `sua_senha` |
-| `JWT_REFRESH_SECRET` | `.env` (raiz) | Segredo que assina o refresh token. Usar um valor diferente do `JWT_SECRET` | `sua_outra_senha` |
-| `PORT` | `.env` (raiz) | Porta HTTP da API. Sem a variável, a API usa `3333` | `3333` |
-| `VITE_API_URL` | `task-manager-web/.env` | URL base da API usada pelo Axios | `http://localhost:3333` |
+**API**
 
-O `.env.test`, versionado, contém só valores de teste. Ele é usado pela suíte e não precisa ser alterado.
+| Variável | Padrão | Descrição |
+|---|---|---|
+| `DATABASE_URL` | nenhum (obrigatória) | Conexão do PostgreSQL usada pela API em runtime. Na Neon, use a URL com pooler (host com `-pooler`) |
+| `DIRECT_URL` | igual a `DATABASE_URL` | Conexão direta usada pelo CLI do Prisma (migrate e seed). Na Neon, use a URL direta, sem `channel_binding=require` |
+| `JWT_SECRET` | nenhum (obrigatória) | Segredo que assina o access token (HS256). Use um valor forte e exclusivo |
+| `JWT_REFRESH_SECRET` | nenhum (obrigatória) | Segredo que assina o refresh token. Deve ser diferente de `JWT_SECRET` |
+| `PORT` | `3333` | Porta HTTP da API |
+| `CORS_ORIGINS` | `http://localhost:5173,http://localhost:5174` | Origens do front que podem chamar a API, separadas por vírgula, sem barra no final |
+| `REGISTRATION_ENABLED` | ligado | `false` desliga `POST /auth/register`, que responde 403. Qualquer outro valor deixa ligado |
+| `AUTH_RATE_LIMIT_WINDOW_MS` | `900000` (15 min) | Janela do limite de tentativas com erro em login e cadastro |
+| `AUTH_RATE_LIMIT_MAX` | `10` | Tentativas com erro permitidas por janela, por instância |
+| `TRUST_PROXY` | desligado | Número de proxies na frente da API. Na Vercel, `1`. Sem a variável, `X-Forwarded-For` é ignorado |
+
+**Front**
+
+| Variável | Padrão | Descrição |
+|---|---|---|
+| `VITE_API_URL` | nenhum (obrigatória) | URL base da API usada pelo Axios. Local: `http://localhost:3333` |
+| `VITE_DEMO_MODE` | desligado | `true` mostra os botões Preencher como ADMIN e MEMBER e o aviso de dados reiniciados |
+| `VITE_REGISTRATION_ENABLED` | ligado | `false` esconde o link "Cadastre-se" e faz `/register` redirecionar para `/login` |
+
+O `.env.test`, versionado, contém só valores de teste. Ele é usado pela suíte e não precisa ser alterado. Os `.env.example` de cada projeto listam as mesmas variáveis com comentários.
+
+## Deploy
+
+A demo roda em três serviços: a API e o front na Vercel, em dois projetos separados, e o banco no Neon. O reset diário roda no GitHub Actions.
+
+**Projeto da API na Vercel**
+
+- Root Directory: a raiz do repositório.
+- Framework Preset: Express. A entrada é [src/app.ts](src/app.ts), que exporta o app por `export default` e não chama `listen`. Por isso a Vercel usa a detecção zero-config, sem `vercel.json`.
+- Node.js: 22.
+- O [.vercelignore](.vercelignore) deixa de fora `tests/`, `docs/`, `.github/`, `scripts/` e os arquivos `.env*`.
+- Variáveis: `DATABASE_URL` (Secret), `JWT_SECRET` (Secret), `JWT_REFRESH_SECRET` (Secret), `CORS_ORIGINS` (Config), `REGISTRATION_ENABLED` (Config) e `TRUST_PROXY` (Config).
+
+**Projeto do front na Vercel**
+
+- Root Directory: `task-manager-web`.
+- Framework Preset: Vite.
+- [task-manager-web/vercel.json](task-manager-web/vercel.json) reescreve todas as rotas para `/index.html`, para que o React Router funcione ao abrir uma URL direta.
+- Variáveis: `VITE_API_URL` (Config), `VITE_DEMO_MODE` (Config) e `VITE_REGISTRATION_ENABLED` (Config).
+
+**Banco no Neon**
+
+- A API usa a URL pooled em `DATABASE_URL`. O CLI do Prisma usa a URL direta, em `DIRECT_URL`, no seu computador e no workflow de reset.
+- As duas URLs vão sem `channel_binding=require`. O CLI do Prisma recusa esse parâmetro quando o servidor não usa channel binding ([decisão 14](#14-conexões-pooled-e-direta-no-neon)).
+- As migrations não rodam no build da Vercel. Elas são aplicadas à mão, com `npx prisma migrate deploy` e a `DIRECT_URL`. Assim um deploy não altera o schema sem que alguém tenha olhado a migration, e o CLI não passa pelo pooler, que não é indicado para migrations.
+
+**Secret do GitHub**
+
+- `DEMO_DATABASE_URL`: conexão direta do banco da demo. Usada pelo reset diário. A trava do workflow recusa o banco se o nome não terminar em `_demo` ([decisão 15](#15-reset-diário-com-trava-no-nome-do-banco)).
+
+**Reset diário**
+
+- Roda todo dia às 06:00 UTC (03:00 em Brasília) e também pelo botão **Run workflow** do workflow "Reset da demo".
+- Executa a trava, instala as dependências e roda `npx prisma db seed` com a URL da demo. O seed apaga as contas da demo e recria os dados.
+- As contas da demo são `demo@orkest.com.br` (ADMIN), `ana@orkest.com.br` e `carlos@orkest.com.br` (MEMBER), todas com a senha `demo1234`.
 
 ## Testes
 
 ### Como executar
 
-Pré-requisito: Docker. O banco de teste sobe em `localhost:5433`, para não colidir com o Postgres de desenvolvimento.
+Pré-requisito: Docker, para o banco de teste da API. O banco sobe em `localhost:5433`, para não colidir com o Postgres de desenvolvimento.
 
 ```bash
+# API (na raiz do repositório)
 npm run test:db:up   # sobe o Postgres 16 de teste (docker-compose.test.yml)
 npm test             # aplica as migrations e roda os testes em série (jest --runInBand)
 npm run test:db:down # derruba o banco de teste e descarta os dados
+
+# Front (em task-manager-web/)
+npm test             # vitest run, uma vez
+npm run test:watch   # modo interativo
+npm run lint         # eslint
+npm run typecheck    # tsc -b --noEmit
 ```
 
-A suíte usa Jest, ts-jest e Supertest. Ela importa o app exportado por [src/app.ts](src/app.ts), sem abrir servidor, e roda contra o PostgreSQL real. Antes de cada teste, as tabelas são limpas com `TRUNCATE ... CASCADE`. A suíte se recusa a rodar se o nome do banco não terminar em `_test`.
+A suíte da API usa Jest, ts-jest e Supertest. Ela importa o app exportado por [src/app.ts](src/app.ts), sem abrir servidor, e roda contra o PostgreSQL real. Antes de cada teste, as tabelas são limpas com `TRUNCATE ... CASCADE`. A suíte se recusa a rodar se o nome do banco não terminar em `_test`.
+
+A suíte do front usa Vitest, jsdom, Testing Library e MSW. O MSW intercepta as chamadas do Axios, então os testes não precisam da API. Depois de cada teste, `vi.unstubAllEnvs()` desfaz as variáveis `VITE_*` alteradas, para que um teste não afete o seguinte.
 
 ### Contagem por arquivo
 
-Contagem por arquivo no relatório JSON do Jest (`npx jest --runInBand --json`).
+Contagem medida nos relatórios das duas suítes (`npx jest --runInBand --json` na API e `npx vitest run` no front).
+
+**API (113 testes, 12 arquivos)**
 
 | Arquivo | Testes | Cobre |
 |---------|--------|-------|
-| [tests/auth.test.ts](tests/auth.test.ts) | 16 | Registro (400 com campos faltando, 409, sem `passwordHash`), login (401 com senha errada e e-mail inexistente), `/auth/me` sem e com token inválido, rotação do refresh token, logout invalidando o refresh token |
-| [tests/workspaces.test.ts](tests/workspaces.test.ts) | 12 | Criador vira ADMIN, listagem só com workspaces do usuário, 403 para não membro, PUT e DELETE por MEMBER (403) e por ADMIN, DELETE em cascata de tarefas e membros |
+| [tests/auth.test.ts](tests/auth.test.ts) | 16 | Registro (201, sem `passwordHash`, 409 para e-mail repetido), login (200, 401 com senha errada e e-mail inexistente), `/auth/me` sem e com token inválido, rotação e invalidação do refresh token |
+| [tests/cors.test.ts](tests/cors.test.ts) | 5 | Origem permitida e origem bloqueada, sem credentials, e leitura da lista `CORS_ORIGINS` |
+| [tests/demo-guard.test.ts](tests/demo-guard.test.ts) | 9 | Trava do reset (`scripts/check-demo-db.mjs`): aceita `_demo`, recusa sem variável, URL inválida, outro protocolo, e não mostra a senha na mensagem |
+| [tests/errors.test.ts](tests/errors.test.ts) | 5 | Corpo acima de 10 kB (413), JSON malformado (400), rota inexistente (404) e erro inesperado (500 genérico, sem stack) |
+| [tests/headers.test.ts](tests/headers.test.ts) | 2 | Ausência de `X-Powered-By`, em respostas normais e de erro |
 | [tests/members.test.ts](tests/members.test.ts) | 15 | Só ADMIN convida, altera role ou remove; 404 para e-mail inexistente; 409 para membro repetido; dono protegido (403); `memberId` de outro workspace (404); remover membro desatribui as tarefas dele só no workspace |
-| [tests/tasks.test.ts](tests/tasks.test.ts) | 22 | Criação (400 sem título, com `title` que não é texto, com responsável que não é membro ou com `assigneeId` vazio), filtros `status` e `assigneeId`, 404 para tarefa de outro workspace, MEMBER só edita as próprias tarefas e pode reatribuí-las, só ADMIN exclui, 403 para não membro em todas as rotas, e 5 testes de regressão |
-| **Total** | **65** | |
+| [tests/rateLimit.test.ts](tests/rateLimit.test.ts) | 4 | Limite de tentativas com erro em login e cadastro (429), e logins com sucesso que não contam |
+| [tests/registration.test.ts](tests/registration.test.ts) | 5 | Cadastro fechado por `REGISTRATION_ENABLED` (403, sem criar usuário), cadastro ligado por padrão e senha de 6 caracteres |
+| [tests/settings.test.ts](tests/settings.test.ts) | 5 | Leitura de `TRUST_PROXY` (padrão `false`, inteiros positivos, valor inválido) |
+| [tests/tasks.test.ts](tests/tasks.test.ts) | 22 | Criação (400 sem título, com `title` que não é texto, com responsável que não é membro ou com `assigneeId` vazio), filtros `status` e `assigneeId`, edição com validação de tipo e de responsável, 404 para tarefa de outro workspace, MEMBER só edita as próprias tarefas e pode reatribuí-las, só ADMIN exclui, 403 para não membro em todas as rotas |
+| [tests/validation.test.ts](tests/validation.test.ts) | 13 | Schemas zod de registro, workspace e convite de membro (campo ausente, tipo errado, senha de 6 caracteres), e role do convite |
+| [tests/workspaces.test.ts](tests/workspaces.test.ts) | 12 | Criador vira ADMIN, listagem só com workspaces do usuário, 403 para não membro, PUT e DELETE por MEMBER (403) e por ADMIN, DELETE em cascata de tarefas e membros |
+
+**Front (41 testes, 10 arquivos)**
+
+| Arquivo | Testes | Cobre |
+|---------|--------|-------|
+| [src/api/axios.test.ts](task-manager-web/src/api/axios.test.ts) | 7 | Fila de refresh: 401 simultâneos geram um único refresh, token substituído é repetido, refresh que falha limpa a sessão, sem refresh token redireciona, sem loop no retry, `/auth/me` renova e `/auth/login` não redireciona |
+| [src/api/errors.test.ts](task-manager-web/src/api/errors.test.ts) | 4 | `getErrorMessage`: mensagem da API, mensagem genérica sem o campo `error`, erro de rede e erro inesperado |
+| [src/hooks/useTasks.test.tsx](task-manager-web/src/hooks/useTasks.test.tsx) | 2 | Erro 403 na edição chega ao `onError` com a mensagem da API e recarrega o quadro; erro de rede na criação |
+| [src/pages/Dashboard.test.tsx](task-manager-web/src/pages/Dashboard.test.tsx) | 4 | ADMIN vê o × e MEMBER não vê; cada tarefa aparece na coluna do seu status; a faixa de erro mostra a mensagem da API e pode ser fechada |
+| [src/pages/Login.demo.test.tsx](task-manager-web/src/pages/Login.demo.test.tsx) | 9 | Modo demo: os botões preenchem sem chamar a API, o envio faz o login real, credencial recusada mostra erro; cadastro fechado esconde o link |
+| [src/pages/Login.test.tsx](task-manager-web/src/pages/Login.test.tsx) | 2 | Login com sucesso salva os tokens e navega; credencial inválida mostra o erro sem mexer em `window.location` |
+| [src/pages/Register.test.tsx](task-manager-web/src/pages/Register.test.tsx) | 4 | Cadastro com sucesso, nome vazio barrado pelo formulário, `minlength` de 6 declarado, erro da API mostrado na tela |
+| [src/App.test.tsx](task-manager-web/src/App.test.tsx) | 2 | `/register` redireciona para `/login` com cadastro fechado, e mostra a tela sem a variável |
+| [src/routes/PrivateRoute.test.tsx](task-manager-web/src/routes/PrivateRoute.test.tsx) | 2 | Sem sessão redireciona para `/login`; com sessão renderiza o conteúdo |
+| [src/utils/dragUpdate.test.ts](task-manager-web/src/utils/dragUpdate.test.ts) | 5 | Cálculo do drag and drop: mesma coluna, fora de qualquer coluna, outra coluna, tarefa ausente e status já igual |
 
 ### Resultado da última execução
 
-Medido em 27/11/2026, com Node 24.13.1 e PostgreSQL 16.15, no banco `orkest_test` em `localhost:5433`.
+| Suíte | Testes | Arquivos | Resultado | Tempo | Ambiente |
+|-------|--------|----------|-----------|-------|----------|
+| API (`npm test`) | 113 | 12 | 113 passando, 0 falhas | 14,4 s | Node 24.13.1, PostgreSQL 16.16 em `localhost:5433` |
+| Front (`npm test`) | 41 | 10 | 41 passando, 0 falhas | 3,2 s | Node 24.13.1 |
 
-| Comando | Resultado |
-|---------|-----------|
-| `npm test` | 65 testes em 4 arquivos, 65 passando, 0 falhas, 10,0 s |
-
-O CI roda a suíte com Node 20 e 22. Esta execução local usou só o Node 24.13.1.
+Nesta mesma execução, o lint, o typecheck e o build do front também passaram, com e sem `VITE_DEMO_MODE=true`. O CI roda as suítes com Node 20 e 22. Esta execução local usou só o Node 24.13.1.
 
 ### Bugs encontrados pelos testes
 
-Quatro bugs foram encontrados pelos testes de integração e corrigidos. O estado anterior foi confirmado no diff do commit `ec6207a`, em [src/controllers/task.controller.ts](src/controllers/task.controller.ts).
+Cinco bugs foram encontrados pelos testes e corrigidos. Quatro são da API, e o quinto é do front.
 
 1. **`PATCH /tasks/:taskId` aceitava `assigneeId` de quem não é membro do workspace.** Agora retorna 400, com a mesma validação da criação ([decisão 5](#5-validação-de-assigneeid-compartilhada-entre-criação-e-edição)). Teste: `PATCH com assigneeId de quem não é membro retorna 400 e não altera a tarefa`.
 2. **`POST /tasks` com `assigneeId: ""` respondia 500.** A checagem antiga era `if (assigneeId)`, que deixa passar a string vazia. Agora retorna 400. Teste: `retorna 400 quando assigneeId é string vazia`.
 3. **Remover um membro deixava as tarefas dele apontando para um usuário fora do workspace.** Agora a remoção e a desatribuição rodam na mesma transação ([decisão 3](#3-remoção-de-membro-e-desatribuição-na-mesma-transação)). Teste: `a tarefa continua existindo com assigneeId null; outros workspaces não são afetados`.
 4. **Status inválido no `PATCH` de tarefa, ou no filtro `?status=`, causava 500.** Agora retorna 400, com a lista de valores aceitos. Testes: `PATCH com status inválido retorna 400` e `GET com ?status= inválido retorna 400`.
-
-Uma limpeza que não foi achada por teste: `prisma/client.ts` na raiz era uma cópia não usada de `src/prisma/client.ts` e foi removida.
+5. **No front, um 401 de `/auth/login` disparava o redirecionamento do interceptor do Axios.** O redirecionamento apagava a mensagem de erro do formulário, e o usuário não via o motivo da falha. Agora o interceptor ignora `/auth/login` e `/auth/register`, e o `/auth/me` continua renovando a sessão. Teste: `401 em /auth/login não chama o refresh, não redireciona e devolve o erro ao chamador`, em [task-manager-web/src/api/axios.test.ts](task-manager-web/src/api/axios.test.ts).
 
 ## CI
 
-O workflow [.github/workflows/tests.yml](.github/workflows/tests.yml) se chama `Tests`. Roda em todo `push` e em todo `pull_request`.
+O workflow [.github/workflows/tests.yml](.github/workflows/tests.yml) se chama `Tests`. Roda em todo `push` e em todo `pull_request`, com dois jobs.
 
-Há um único job, `Testes de integração (Node ${{ matrix.node-version }})`, com matriz `[20, 22]` e `fail-fast: false`. Os passos são:
+**Testes de integração da API (Node 20 e 22)**
 
-1. `actions/checkout@v4`.
-2. `actions/setup-node@v4`, com a versão da matriz e cache do npm.
-3. `npm ci`.
-4. `npx prisma generate`.
-5. `npx prisma migrate deploy`, no banco de teste.
-6. `npm test`, com `DATABASE_URL` apontando para o serviço do job.
+- Matriz `[20, 22]`, com `fail-fast: false`.
+- Serviço `postgres:16` com o banco `orkest_test`, exposto na porta `5433` do host, com healthcheck `pg_isready`.
+- Passos: checkout, setup do Node com cache do npm, `npm ci`, `npx prisma generate`, `npx prisma migrate deploy` no banco de teste e `npm test`.
 
-O job usa um serviço `postgres:16` com o banco `orkest_test`, exposto na porta `5433` do host, e um healthcheck com `pg_isready`. O CI não tem job de lint, de build do front, de testes do front nem de deploy.
+**Front-end (Node 20 e 22)**
+
+- Matriz `[20, 22]`, com `fail-fast: false`, na pasta `task-manager-web`.
+- Passos: checkout, setup do Node, `npm ci`, `npm run lint`, `npm run typecheck`, `npm test` e `npm run build`.
+
+O reset diário tem um workflow separado, descrito em [Deploy](#deploy) e na [decisão 15](#15-reset-diário-com-trava-no-nome-do-banco). Ele não roda nos pushes nem nos pull requests.
 
 ## Próximos passos
 
 Estas ainda não foram feitas:
 
 - Seletor de responsável no diálogo de nova tarefa e tela de membros no front.
-- Limite de tentativas no login.
 - Paginação na listagem de tarefas.
-- Validação com zod no registro, na criação de workspace e no convite de membros, que ainda não passam por schema.
-- Testes do front-end, para trocar os experimentos manuais das decisões 6 e 7 por testes automatizados.
 - Tokens fora do `localStorage`, por exemplo em cookie httpOnly.
-- Deploy da API e do front.
+- Store compartilhado para o rate limit, se a API passar a rodar em mais de uma instância com tráfego real.
 
 ## Licença
 
