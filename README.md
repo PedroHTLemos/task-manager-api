@@ -15,10 +15,10 @@ Na tela de login da demo, clique em **Preencher como ADMIN** ou **Preencher como
 ## Destaques
 
 - **Demo pública em produção.** Front e API na Vercel, banco no Neon, com reset diário dos dados. Os botões da tela de login preenchem as contas de ADMIN e MEMBER ([Demonstração](#demonstração)).
-- **113 testes da API**, a maior parte de integração contra PostgreSQL 16 real, sem mock do Prisma, e **41 testes do front** com Vitest e Testing Library. Os dois rodam no CI em Node 20 e 22 ([Testes](#testes)).
+- **118 testes da API**, a maior parte de integração contra PostgreSQL 16 real, sem mock do Prisma, e **41 testes do front** com Vitest e Testing Library. Os dois rodam no CI em Node 20 e 22 ([Testes](#testes)).
 - **5 bugs reais encontrados pelos testes e corrigidos** ([Bugs encontrados pelos testes](#bugs-encontrados-pelos-testes)).
 - **Permissão por workspace e rotação de refresh token.** Quem não é membro recebe 403, e cada refresh invalida o token usado ([decisão 1](#1-rotação-de-refresh-token), [decisão 2](#2-pertencimento-ao-workspace-no-middleware)).
-- **API preparada para ficar pública.** CORS por lista de origens, validação zod no registro, na criação de workspace, no convite de membro e nas tarefas, rate limit no login, cadastro fechado por variável e erros sem stack trace ([decisões 9 a 13](#9-cors-por-lista-de-origens-sem-credentials)).
+- **API preparada para ficar pública.** CORS por lista de origens, validação zod no registro, na criação e renomeação de workspace, no convite e na troca de role de membro, e nas tarefas, rate limit no login, cadastro fechado por variável e erros sem stack trace ([decisões 9 a 13](#9-cors-por-lista-de-origens-sem-credentials)).
 - **Reset da demo com trava.** O seed só roda em banco cujo nome termina em `_demo` ([decisão 15](#15-reset-diário-com-trava-no-nome-do-banco)).
 
 ## Stack
@@ -29,7 +29,7 @@ Versões lidas dos `package-lock.json` instalados.
 |---|---|
 | Back-end: linguagem | TypeScript 6.0.3 |
 | Back-end: framework HTTP | Express 5.2.1 |
-| Back-end: ORM | Prisma 7.10.1 (CLI), `@prisma/client` 7.7.0, `@prisma/adapter-pg` 7.7.0 e `pg` 8.20.0 |
+| Back-end: ORM | Prisma 7.10.1 (CLI e `@prisma/client`), `@prisma/adapter-pg` 7.10.1 e `pg` 8.20.0 |
 | Back-end: banco de dados | PostgreSQL 16 (Neon em produção, Docker nos testes) |
 | Back-end: autenticação | jsonwebtoken 9.0.3 (JWT) e bcryptjs 3.0.3 |
 | Back-end: validação | zod 4.6.7 |
@@ -384,9 +384,9 @@ Cada decisão segue o mesmo formato: problema, decisão, alternativa descartada 
 
 ### 10. Validação zod nas rotas restantes
 
-- **Problema:** o registro, a criação de workspace e o convite de membro passavam o corpo direto para o banco. Um tipo errado, como `{"name": 123}`, respondia 500.
-- **Decisão:** schemas em [src/validation/auth.schema.ts](src/validation/auth.schema.ts), [src/validation/workspace.schema.ts](src/validation/workspace.schema.ts) e [src/validation/member.schema.ts](src/validation/member.schema.ts), com o helper `requiredText` de [src/validation/common.ts](src/validation/common.ts). Campo ausente e campo de tipo errado têm mensagens diferentes, no mesmo formato das tarefas (400 com a primeira mensagem). A senha do cadastro tem no mínimo 6 caracteres. O role do convite é `z.enum(['ADMIN', 'MEMBER']).optional()`, e a validação roda antes da busca no banco.
-- **Como foi verificado:** em [tests/validation.test.ts](tests/validation.test.ts): `senha com menos de 6 caracteres retorna 400 com mensagem própria`, `name de tipo errado retorna 400 (antes respondia 500)`, `email de tipo errado retorna 400 (antes respondia 500)`, `campo ausente retorna 400 com mensagem de ausência`, `a validação roda antes da busca no banco e não cria membro`, `role inválido retorna 400 com a lista de valores aceitos` e `role ausente cria o membro como MEMBER, como antes`.
+- **Problema:** o registro, a criação de workspace e o convite de membro passavam o corpo direto para o banco. Um tipo errado, como `{"name": 123}`, respondia 500. A renomeação de workspace só checava se `name` existia, e a troca de role tinha uma checagem manual fora do padrão.
+- **Decisão:** a renomeação de workspace (`PUT`) usa o mesmo schema da criação, e a troca de role (`PATCH`) usa `z.enum(['ADMIN', 'MEMBER'])`, com a mesma mensagem de antes. Schemas em [src/validation/auth.schema.ts](src/validation/auth.schema.ts), [src/validation/workspace.schema.ts](src/validation/workspace.schema.ts) e [src/validation/member.schema.ts](src/validation/member.schema.ts), com o helper `requiredText` de [src/validation/common.ts](src/validation/common.ts). Campo ausente e campo de tipo errado têm mensagens diferentes, no mesmo formato das tarefas (400 com a primeira mensagem). A senha do cadastro tem no mínimo 6 caracteres. O role do convite é `z.enum(['ADMIN', 'MEMBER']).optional()`, e a validação roda antes da busca no banco.
+- **Como foi verificado:** em [tests/validation.test.ts](tests/validation.test.ts): `senha com menos de 6 caracteres retorna 400 com mensagem própria`, `name de tipo errado retorna 400 (antes respondia 500)`, `email de tipo errado retorna 400 (antes respondia 500)`, `campo ausente retorna 400 com mensagem de ausência`, `a validação roda antes da busca no banco e não cria membro`, `role inválido retorna 400 com a lista de valores aceitos`, `nome ausente retorna 400 e o nome não muda` e `nome de tipo errado retorna 400 e o nome não muda` (renomeação), e `role ausente`, `role de tipo errado` e `role fora da lista` retornam 400 e não mudam o role (troca de role), e `role ausente cria o membro como MEMBER, como antes`.
 
 ### 11. Rate limit e confiança no proxy
 
@@ -431,7 +431,6 @@ Cada decisão segue o mesmo formato: problema, decisão, alternativa descartada 
 - **Cold start do Neon.** No plano gratuito, o banco entra em suspensão sem uso. A primeira requisição depois de um período parado demora mais.
 - **Reset da demo depende do GitHub.** O GitHub desativa workflows agendados em repositório público depois de 60 dias sem atividade. Enquanto o repositório tiver commits, o reset roda normalmente.
 - **Credenciais da demo são públicas, de propósito.** A senha `demo1234` aparece neste README e na tela de login. A demo não guarda dados reais.
-- **Validação incompleta em duas rotas.** `PUT /workspaces/:workspaceId` só checa se `name` foi enviado, sem zod, e `PATCH` de role checa o valor por lista. Tipo errado nesses campos não foi testado.
 - **Listagem de tarefas sem paginação.** `GET /workspaces/:workspaceId/tasks` devolve todas as tarefas do workspace.
 - **Front sem seletor de responsável e sem tela de membros.** A atribuição de responsável e a adição de membros existem só na API.
 - **Convite sem email.** Só é possível adicionar um usuário já cadastrado. `POST /workspaces/:workspaceId/members` responde 404 para e-mail inexistente. Não há envio de email no código.
@@ -660,7 +659,7 @@ A suíte do front usa Vitest, jsdom, Testing Library e MSW. O MSW intercepta as 
 
 Contagem medida nos relatórios das duas suítes (`npx jest --runInBand --json` na API e `npx vitest run` no front).
 
-**API (113 testes, 12 arquivos)**
+**API (118 testes, 12 arquivos)**
 
 | Arquivo | Testes | Cobre |
 |---------|--------|-------|
@@ -674,7 +673,7 @@ Contagem medida nos relatórios das duas suítes (`npx jest --runInBand --json` 
 | [tests/registration.test.ts](tests/registration.test.ts) | 5 | Cadastro fechado por `REGISTRATION_ENABLED` (403, sem criar usuário), cadastro ligado por padrão e senha de 6 caracteres |
 | [tests/settings.test.ts](tests/settings.test.ts) | 5 | Leitura de `TRUST_PROXY` (padrão `false`, inteiros positivos, valor inválido) |
 | [tests/tasks.test.ts](tests/tasks.test.ts) | 22 | Criação (400 sem título, com `title` que não é texto, com responsável que não é membro ou com `assigneeId` vazio), filtros `status` e `assigneeId`, edição com validação de tipo e de responsável, 404 para tarefa de outro workspace, MEMBER só edita as próprias tarefas e pode reatribuí-las, só ADMIN exclui, 403 para não membro em todas as rotas |
-| [tests/validation.test.ts](tests/validation.test.ts) | 13 | Schemas zod de registro, workspace e convite de membro (campo ausente, tipo errado, senha de 6 caracteres), e role do convite |
+| [tests/validation.test.ts](tests/validation.test.ts) | 18 | Schemas zod de registro, criação e renomeação de workspace, e convite de membro (campo ausente, tipo errado, senha de 6 caracteres); role do convite; role na troca de membro (ausente, tipo errado, valor fora da lista) |
 | [tests/workspaces.test.ts](tests/workspaces.test.ts) | 12 | Criador vira ADMIN, listagem só com workspaces do usuário, 403 para não membro, PUT e DELETE por MEMBER (403) e por ADMIN, DELETE em cascata de tarefas e membros |
 
 **Front (41 testes, 10 arquivos)**
@@ -696,8 +695,8 @@ Contagem medida nos relatórios das duas suítes (`npx jest --runInBand --json` 
 
 | Suíte | Testes | Arquivos | Resultado | Tempo | Ambiente |
 |-------|--------|----------|-----------|-------|----------|
-| API (`npm test`) | 113 | 12 | 113 passando, 0 falhas | 14,4 s | Node 24.13.1, PostgreSQL 16.16 em `localhost:5433` |
-| Front (`npm test`) | 41 | 10 | 41 passando, 0 falhas | 3,2 s | Node 24.13.1 |
+| API (`npm test`) | 118 | 12 | 118 passando, 0 falhas | 12,7 s | Node 24.13.1, PostgreSQL 16.16 em `localhost:5433` |
+| Front (`npm test`) | 41 | 10 | 41 passando, 0 falhas | 11,9 s | Node 24.13.1 |
 
 Nesta mesma execução, o lint, o typecheck e o build do front também passaram, com e sem `VITE_DEMO_MODE=true`. O CI roda as suítes com Node 20 e 22. Esta execução local usou só o Node 24.13.1.
 
