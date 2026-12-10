@@ -1,7 +1,7 @@
 import { Response } from 'express'
 import prisma from '../prisma/client'
 import { AuthRequest } from '../middlewares/auth.middleware'
-import { inviteMemberBody } from '../validation/member.schema'
+import { inviteMemberBody, updateMemberRoleBody } from '../validation/member.schema'
 
 export async function inviteMember(req: AuthRequest, res: Response) {
   try {
@@ -67,11 +67,11 @@ export async function listMembers(req: AuthRequest, res: Response) {
 export async function updateMemberRole(req: AuthRequest, res: Response) {
   try {
     const { workspaceId, memberId } = req.params
-    const { role } = req.body
-
-    if (!role || !['ADMIN', 'MEMBER'].includes(role)) {
-      return res.status(400).json({ error: 'Role inválida. Use ADMIN ou MEMBER.' })
+    const parsed = updateMemberRoleBody.safeParse(req.body)
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.issues[0].message })
     }
+    const { role } = parsed.data
 
     const member = await prisma.member.findUnique({
       where: { id: memberId },

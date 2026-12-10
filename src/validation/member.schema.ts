@@ -8,3 +8,10 @@ export const inviteMemberBody = z.object(
   },
   { error: 'Corpo da requisição inválido.' }
 )
+
+export const updateMemberRoleBody = z.object(
+  {
+    role: z.enum(['ADMIN', 'MEMBER'], { error: 'Role inválida. Use ADMIN ou MEMBER.' }),
+  },
+  { error: 'Role inválida. Use ADMIN ou MEMBER.' }
+)

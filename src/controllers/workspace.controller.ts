@@ -1,7 +1,7 @@
 import { Response } from 'express'
 import prisma from '../prisma/client'
 import { AuthRequest } from '../middlewares/auth.middleware'
-import { createWorkspaceBody } from '../validation/workspace.schema'
+import { createWorkspaceBody, updateWorkspaceBody } from '../validation/workspace.schema'
 
 export async function createWorkspace(req: AuthRequest, res: Response) {
   try {
@@ -79,15 +79,14 @@ export async function getWorkspace(req: AuthRequest, res: Response) {
 export async function updateWorkspace(req: AuthRequest, res: Response) {
   try {
     const { workspaceId } = req.params
-    const { name } = req.body
-
-    if (!name) {
-      return res.status(400).json({ error: 'Nome é obrigatório.' })
+    const parsed = updateWorkspaceBody.safeParse(req.body)
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.issues[0].message })
     }
 
     const workspace = await prisma.workspace.update({
       where: { id: workspaceId },
-      data: { name },
+      data: { name: parsed.data.name },
     })
 
     return res.json(workspace)

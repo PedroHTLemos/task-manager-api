@@ -1,4 +1,4 @@
-import { api, createAuthenticatedUser, createWorkspace, createUser, TEST_PASSWORD, SENHA_FALSA_DE_TESTE, SENHA_CURTA_DE_TESTE } from './helpers'
+import { api, addMember, createAuthenticatedUser, createWorkspace, createUser, findMember, TEST_PASSWORD, SENHA_FALSA_DE_TESTE, SENHA_CURTA_DE_TESTE } from './helpers'
 import { randomUUID } from 'node:crypto'
 import prisma from '../src/prisma/client'
 
@@ -152,5 +152,85 @@ describe('POST /workspaces/:workspaceId/members com role', () => {
 
     expect(res.status).toBe(201)
     expect(res.body.role).toBe('ADMIN')
+  })
+})
+
+describe('PUT /workspaces/:workspaceId com zod', () => {
+  it('nome ausente retorna 400 e o nome não muda', async () => {
+    const owner = await createAuthenticatedUser()
+    const workspace = await createWorkspace(owner.user.id, 'Nome original')
+
+    const res = await api()
+      .put(`/workspaces/${workspace.id}`)
+      .set('Authorization', owner.auth)
+      .send({})
+
+    expect(res.status).toBe(400)
+    expect(res.body.error).toBe('Nome do workspace é obrigatório.')
+    expect((await prisma.workspace.findUnique({ where: { id: workspace.id } }))?.name).toBe('Nome original')
+  })
+
+  it('nome de tipo errado retorna 400 e o nome não muda', async () => {
+    const owner = await createAuthenticatedUser()
+    const workspace = await createWorkspace(owner.user.id, 'Nome original')
+
+    const res = await api()
+      .put(`/workspaces/${workspace.id}`)
+      .set('Authorization', owner.auth)
+      .send({ name: 123 })
+
+    expect(res.status).toBe(400)
+    expect(res.body.error).toBe('Nome do workspace deve ser texto.')
+    expect((await prisma.workspace.findUnique({ where: { id: workspace.id } }))?.name).toBe('Nome original')
+  })
+})
+
+describe('PATCH /workspaces/:workspaceId/members/:memberId/role com zod', () => {
+  async function setup() {
+    const admin = await createAuthenticatedUser()
+    const workspace = await createWorkspace(admin.user.id)
+    const convidado = await createUser()
+    await addMember(workspace.id, convidado.id, 'MEMBER')
+    const row = await findMember(workspace.id, convidado.id)
+    return { admin, workspace, convidado, memberId: row!.id }
+  }
+
+  it('role ausente retorna 400 com a mensagem da lista e o role não muda', async () => {
+    const { admin, workspace, convidado, memberId } = await setup()
+
+    const res = await api()
+      .patch(`/workspaces/${workspace.id}/members/${memberId}/role`)
+      .set('Authorization', admin.auth)
+      .send({})
+
+    expect(res.status).toBe(400)
+    expect(res.body.error).toBe('Role inválida. Use ADMIN ou MEMBER.')
+    expect((await findMember(workspace.id, convidado.id))?.role).toBe('MEMBER')
+  })
+
+  it('role de tipo errado retorna 400 e o role não muda', async () => {
+    const { admin, workspace, convidado, memberId } = await setup()
+
+    const res = await api()
+      .patch(`/workspaces/${workspace.id}/members/${memberId}/role`)
+      .set('Authorization', admin.auth)
+      .send({ role: 123 })
+
+    expect(res.status).toBe(400)
+    expect(res.body.error).toBe('Role inválida. Use ADMIN ou MEMBER.')
+    expect((await findMember(workspace.id, convidado.id))?.role).toBe('MEMBER')
+  })
+
+  it('role fora da lista retorna 400 e o role não muda', async () => {
+    const { admin, workspace, convidado, memberId } = await setup()
+
+    const res = await api()
+      .patch(`/workspaces/${workspace.id}/members/${memberId}/role`)
+      .set('Authorization', admin.auth)
+      .send({ role: 'OWNER' })
+
+    expect(res.status).toBe(400)
+    expect(res.body.error).toBe('Role inválida. Use ADMIN ou MEMBER.')
+    expect((await findMember(workspace.id, convidado.id))?.role).toBe('MEMBER')
   })
 })
