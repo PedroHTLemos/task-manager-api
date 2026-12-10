@@ -15,7 +15,7 @@ Na tela de login da demo, clique em **Preencher como ADMIN** ou **Preencher como
 ## Destaques
 
 - **Demo pública em produção.** Front e API na Vercel, banco no Neon, com reset diário dos dados. Os botões da tela de login preenchem as contas de ADMIN e MEMBER ([Demonstração](#demonstração)).
-- **113 testes de integração da API contra PostgreSQL 16 real**, sem mock do Prisma, e **41 testes do front** com Vitest e Testing Library. Os dois rodam no CI em Node 20 e 22 ([Testes](#testes)).
+- **113 testes da API**, a maior parte de integração contra PostgreSQL 16 real, sem mock do Prisma, e **41 testes do front** com Vitest e Testing Library. Os dois rodam no CI em Node 20 e 22 ([Testes](#testes)).
 - **5 bugs reais encontrados pelos testes e corrigidos** ([Bugs encontrados pelos testes](#bugs-encontrados-pelos-testes)).
 - **Permissão por workspace e rotação de refresh token.** Quem não é membro recebe 403, e cada refresh invalida o token usado ([decisão 1](#1-rotação-de-refresh-token), [decisão 2](#2-pertencimento-ao-workspace-no-middleware)).
 - **API preparada para ficar pública.** CORS por lista de origens, validação zod no registro, na criação de workspace, no convite de membro e nas tarefas, rate limit no login, cadastro fechado por variável e erros sem stack trace ([decisões 9 a 13](#9-cors-por-lista-de-origens-sem-credentials)).
@@ -206,7 +206,7 @@ task-manager-api/
 │   └── seed.ts                    Dados de demonstração (apaga as contas da demo antes de recriá-las)
 ├── scripts/
 │   └── check-demo-db.mjs          Trava do reset: recusa qualquer banco cujo nome não termine em _demo
-├── tests/                         Testes de integração (Jest + Supertest)
+├── tests/                         Testes da API (Jest + Supertest, a maior parte com PostgreSQL real)
 │   ├── setup/                     Migrations, variáveis de teste e limpeza das tabelas
 │   └── helpers/                   Criação de usuários, workspaces e tarefas
 ├── docs/prints/                   Capturas usadas neste README
@@ -415,12 +415,12 @@ Cada decisão segue o mesmo formato: problema, decisão, alternativa descartada 
   - As duas URLs do Neon vão sem `channel_binding=require`, para que o CLI funcione.
   - As migrations rodam à mão, fora do build (ver [Deploy](#deploy)).
 - **Alternativa descartada:** `@prisma/adapter-neon`, reservado como plano B. Não foi necessário, porque o `@prisma/adapter-pg` funciona com o pooler em produção.
-- **Como foi verificado:** o comportamento do CLI com `channel_binding=require` foi testado em um PostgreSQL 16 local, sem channel binding: o CLI recusou a URL e o `pg` aceitou a URL sem o parâmetro. A suíte usa `DIRECT_URL` igual a `DATABASE_URL` (ver [decisão 4](#4-testes-de-integração-com-postgres-real)). As respostas de [Exemplos reais de API](#exemplos-reais-de-api) vêm da API de produção, que lê o banco pela URL pooled.
+- **Como foi verificado:** num PostgreSQL 16 local, sem channel binding, o `pg` aceitou a URL com `channel_binding=require` e ignorou o parâmetro. O CLI do Prisma recusou a mesma URL com `server did not use channel binding`. A suíte usa `DIRECT_URL` igual a `DATABASE_URL` (ver [decisão 4](#4-testes-de-integração-com-postgres-real)). As respostas de [Exemplos reais de API](#exemplos-reais-de-api) vêm da API de produção, que lê o banco pela URL pooled.
 
 ### 15. Reset diário com trava no nome do banco
 
 - **Problema:** o seed apaga dados antes de recriá-los. Um segredo apontando para o banco errado faria o reset apagar dados de outro banco.
-- **Decisão:** [scripts/check-demo-db.mjs](scripts/check-demo-db.mjs) roda antes de qualquer uso da URL no workflow [reset-demo.yml](.github/workflows/reset-demo.yml). Ela exige o protocolo `postgresql` ou `postgres` e um nome de banco que termine em `_demo`, e nunca imprime a URL. O workflow roda todo dia às 06:00 UTC (03:00 em Brasília) e pode ser disparado à mão. Ele tem `permissions: contents: read`, e um `concurrency` com o grupo `reset-demo` que não cancela uma execução em andamento. A lista de emails do seed inclui também os antigos (`@taskmanager.com`), porque a demo tinha essas contas antes da troca de domínio. Sem isso, o reset deixaria as contas antigas ativas.
+- **Decisão:** [scripts/check-demo-db.mjs](scripts/check-demo-db.mjs) roda antes de qualquer uso da URL no workflow [reset-demo.yml](.github/workflows/reset-demo.yml). Ela exige o protocolo `postgresql` ou `postgres` e um nome de banco que termine em `_demo`, e nunca imprime a URL. O workflow roda todo dia às 06:00 UTC (03:00 em Brasília) e pode ser disparado à mão. Ele tem `permissions: contents: read`, e um `concurrency` com o grupo `reset-demo` que não cancela uma execução em andamento. A lista de limpeza do seed inclui também os emails antigos (`@taskmanager.com`), porque a demo usava esse domínio antes da troca para `@orkest.com.br`. Sem isso, o reset deixaria essas contas antigas ativas.
 - **Como foi verificado:** em [tests/demo-guard.test.ts](tests/demo-guard.test.ts): `aceita um banco cujo nome termina em _demo`, `recusa quando a variável não existe`, `recusa uma URL que não é válida`, `recusa outro protocolo, mesmo com nome _demo` e `a mensagem de recusa não mostra a senha`. Além dos testes, o seed foi rodado duas vezes seguidas em um PostgreSQL 16 local, depois de usuários da versão anterior terem sido criados. Restaram só as três contas `@orkest.com.br`.
 
 ## Limitações conhecidas
@@ -599,22 +599,23 @@ O `.env.test`, versionado, contém só valores de teste. Ele é usado pela suít
 
 ## Deploy
 
-A demo roda em três serviços: a API e o front na Vercel, em dois projetos separados, e o banco no Neon. O reset diário roda no GitHub Actions.
+A demo roda em três serviços: a API e o front na Vercel, em dois projetos separados, e o banco no Neon. O reset diário roda no GitHub Actions. Os dois projetos da Vercel usam Node.js 22.x, a mesma versão do workflow de reset. O CI testa a API e o front com Node 20 e 22.
 
 **Projeto da API na Vercel**
 
 - Root Directory: a raiz do repositório.
 - Framework Preset: Express. A entrada é [src/app.ts](src/app.ts), que exporta o app por `export default` e não chama `listen`. Por isso a Vercel usa a detecção zero-config, sem `vercel.json`.
-- Node.js: 22.
+- Node.js: 22.x.
 - O [.vercelignore](.vercelignore) deixa de fora `tests/`, `docs/`, `.github/`, `scripts/` e os arquivos `.env*`.
-- Variáveis: `DATABASE_URL` (Secret), `JWT_SECRET` (Secret), `JWT_REFRESH_SECRET` (Secret), `CORS_ORIGINS` (Config), `REGISTRATION_ENABLED` (Config) e `TRUST_PROXY` (Config).
+- Variáveis: todas cadastradas como sensíveis (Secret) no painel da Vercel: `DATABASE_URL`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `CORS_ORIGINS`, `REGISTRATION_ENABLED` e `TRUST_PROXY`.
 
 **Projeto do front na Vercel**
 
 - Root Directory: `task-manager-web`.
 - Framework Preset: Vite.
+- Node.js: 22.x.
 - [task-manager-web/vercel.json](task-manager-web/vercel.json) reescreve todas as rotas para `/index.html`, para que o React Router funcione ao abrir uma URL direta.
-- Variáveis: `VITE_API_URL` (Config), `VITE_DEMO_MODE` (Config) e `VITE_REGISTRATION_ENABLED` (Config).
+- Variáveis: `VITE_API_URL`, `VITE_DEMO_MODE` e `VITE_REGISTRATION_ENABLED`, cadastradas como Config. Elas vão para o bundle que o navegador baixa, então não são segredo.
 
 **Banco no Neon**
 
@@ -714,7 +715,7 @@ Cinco bugs foram encontrados pelos testes e corrigidos. Quatro são da API, e o 
 
 O workflow [.github/workflows/tests.yml](.github/workflows/tests.yml) se chama `Tests`. Roda em todo `push` e em todo `pull_request`, com dois jobs.
 
-**Testes de integração da API (Node 20 e 22)**
+**Testes da API (Node 20 e 22)**
 
 - Matriz `[20, 22]`, com `fail-fast: false`.
 - Serviço `postgres:16` com o banco `orkest_test`, exposto na porta `5433` do host, com healthcheck `pg_isready`.
