@@ -8,6 +8,7 @@ jobs:
   test:
     name: Testes de integração (Node ${{ matrix.node-version }})
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     strategy:
       fail-fast: false
@@ -58,6 +59,7 @@ jobs:
   front:
     name: Front-end (Node ${{ matrix.node-version }})
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     strategy:
       fail-fast: false
